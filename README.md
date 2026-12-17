@@ -2,13 +2,20 @@
 
 把 Simulink 模型（或其中一个子系统）编译成Lua函数的工具。  
 半年前备考期末周的时候我就想干这个了。很不幸我的编译原理只考了七十多分，还是让ds大人来干这个活吧。  
+这个也是我的期末课设。  
 
 ## 使用说明  
-我寻思应该没啥要说明的。  
-  
-使用的时候应该会有报错，比如报`失败:EV Algorithm 1/高转速转矩限制(放在功率限制之前)/Max Motor Trq vs. Spd Curve1(Lookup_n-D): parameter 'Table' = 'mot.trq': unexpected character '.' in 'mot.trq'
-simulink`一般意味着你的Lookup_n-D查找表模块里面用了matlab工作空间里面的变量mot.trq，脚本显然是没法读到的，需要你把引用的变量替换成实际数值。  
+如图，我寻思应该没啥要说明的。  
+  <img width="1041" height="804" alt="image" src="https://github.com/user-attachments/assets/76f93c53-fac7-4d42-8816-3814eff65cd7" />
+
+使用的时候大概率会有报错，比如报
+```
+失败:EV Algorithm 1/高转速转矩限制(放在功率限制之前)/Max Motor Trq vs. Spd Curve1(Lookup_n-D):
+ parameter 'Table' = 'mot.trq': unexpected character '.' in'mot.trq'simulink
+```
+一般意味着你的Lookup_n-D查找表模块里面用了matlab工作空间里面的变量mot.trq，脚本显然是没法读到的，需要你把引用的变量替换成实际数值。  
 又比如报错告诉你碰到了一个unknown symbol那就是碰上脚本不认识的模块了，需要让ai把这个模块的翻译规则写到blocks.py里面。你可以告诉我，或者自己解决它。  
+
 
 ### 编译出来的函数怎么用（函数式，推荐）
 
