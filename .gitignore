@@ -15,3 +15,6 @@ dist/
 # Scratch / probe folders
 _probe*/
 _r/
+
+# Report generation scratch (screenshots, logs, backups)
+_report_assets/

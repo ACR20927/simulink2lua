@@ -1,11 +1,13 @@
 # simulink2lua
 
-把 Simulink 模型（或其中一个子系统）编译成**自包含 Lua 模块**的 Python 工具：
-读取 `.slx` / `.mdl`，展平子系统、解析信号路由、检测代数环，输出一个带持久状态、
-可逐步调用的 Lua 函数。
+把 Simulink 模型（或其中一个子系统）编译成Lua函数的工具。  
+半年前备考期末周的时候我就想干这个了。很不幸我的编译原理只考了七十多分，还是让ds大人来干这个活吧。  
 
-生成的 Lua 代码与 **Simulink R2024b** 的固定步长仿真结果逐点对照验证（11 个模型 ×
-`.mdl`/`.slx` 两种容器，最大绝对误差 ≤ 5e-12，见[验证](#验证)）。
+## 使用说明  
+我寻思应该没啥要说明的  
+使用的时候应该会有报错，比如报`失败:EV Algorithm 1/高转速转矩限制(放在功率限制之前)/Max Motor Trq vs. Spd Curve1(Lookup_n-D): parameter 'Table' = 'mot.trq': unexpected character '.' in 'mot.trq'
+simulink`一般意味着你的Lookup_n-D查找表模块里面用了matlab工作空间里面的变量mot.trq，脚本显然是没法读到的，需要你把引用的变量替换成实际数值。  
+又比如报错告诉你碰到了一个unknown symbol那就是碰上脚本不认识的模块了，需要
 
 ---
 
