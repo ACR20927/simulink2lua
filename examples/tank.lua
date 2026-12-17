@@ -6,7 +6,15 @@
   inputs       : 2   outputs: 2
   default dt   : 0.01 s  (forward Euler for continuous blocks)
 
-  Usage:
+  Usage (functional - no new / reset / dt to set):
+    local f = require('this_file')        -- the module itself is callable
+    for k = 0, 300 do
+      local t = k * 0.01                 -- you drive time in Lua
+      local y = f({ u1, u2 }, t)         -- dt comes from successive t
+    end
+    -- state lives inside f and advances on each call;
+    -- call f.reset() to start over with the initial states.
+  Usage (object API - still available):
     local M = require('this_file')
     local mdl = M.new({ dt = 0.01 })      -- dt / t0 are optional
     local y = mdl:step({ u1, u2 })        -- one sample; t advances by dt
@@ -612,5 +620,40 @@ function Model:step(u, t)
   self.t = t + dt
   return { v[9][1], v[7][1] }
 end
+
+-- ---------------- functional facade ----------------
+local _fn_model = nil   -- hidden shared instance
+local _fn_last_t = nil  -- previous t, for dt inference
+local _fn_last_u = nil  -- previous u, to infer t when omitted
+
+local function _fn_instance()
+  if _fn_model == nil then _fn_model = M.new({}) end
+  return _fn_model
+end
+
+function M.reset()
+  local m = _fn_instance()
+  m:reset()
+  _fn_last_t = nil
+  _fn_last_u = nil
+  return M
+end
+
+setmetatable(M, {
+  __call = function(_, u, t, g)
+    local m = _fn_instance()
+    if t == nil and u ~= nil then
+      -- no explicit t: advance one model step like the object API
+      t = m.t + m.dt
+    end
+    if t ~= nil and _fn_last_t ~= nil then
+      local h = t - _fn_last_t
+      if h > 0 then m.dt = h end
+    end
+    if t ~= nil then _fn_last_t = t end
+    if u ~= nil then _fn_last_u = u end
+    return m:step(u, t, g)
+  end,
+})
 
 return M

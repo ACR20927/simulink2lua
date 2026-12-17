@@ -421,5 +421,90 @@ class TestExternalGlobals(unittest.TestCase):
         self.assertAlmostEqual(float(g["G"][1]), 4.0)
 
 
+class TestFunctionalFacade(unittest.TestCase):
+    """The compiled module is callable directly: f(u, t) with hidden state."""
+
+    def _tank_source(self):
+        tank = os.path.join(ROOT, "examples", "tank.mdl")
+        return compile_model(tank, dt=0.01)
+
+    def test_source_has_callable_facade(self):
+        lua_src = self._tank_source()
+        self.assertIn("setmetatable(M, {", lua_src)
+        self.assertIn("__call = function(_, u, t, g)", lua_src)
+        self.assertIn("function M.reset()", lua_src)
+        self.assertIn("local y = f({ u1, u2 }, t)", lua_src)  # usage documented
+
+    @unittest.skipUnless(HAVE_LUA, "lupa not installed")
+    def test_functional_dt_inferred_from_t(self):
+        blocks = [
+            _blk("Constant", "C", Value='"1"'),
+            _blk("Integrator", "I"),
+            _blk("Outport", "Y", Port='"1"'),
+        ]
+        lines = [_ln("C", 1, "I", 1), _ln("I", 1, "Y", 1)]
+        lua_src = _compile(_model("dtinf", blocks, lines))
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        f = lua.execute(lua_src)
+        # outputs are produced before the integration update, so:
+        #   call@0    -> 0.0  (x0), x becomes 0 + 0.01*1 = 0.01
+        #   call@0.5  -> 0.01 (dt inferred = 0.5), x becomes 0.51
+        #   call@1.0  -> 0.51 (dt inferred = 0.5)
+        o1 = f(lua.table(), 0.0)
+        o2 = f(lua.table(), 0.5)
+        o3 = f(lua.table(), 1.0)
+        self.assertAlmostEqual(float(o1[1][1]), 0.0)
+        self.assertAlmostEqual(float(o2[1][1]), 0.01)
+        self.assertAlmostEqual(float(o3[1][1]), 0.51)
+
+    @unittest.skipUnless(HAVE_LUA, "lupa not installed")
+    def test_functional_reset_restores_initial_state(self):
+        lua_src = self._tank_source()
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        f = lua.execute(lua_src)
+        for k in range(31):
+            t = round(k * 0.01, 10)
+            f(lua.table(1.0, 0.0), t)
+        a = f(lua.table(1.0, 0.0), 0.31)
+        f.reset()
+        b = f(lua.table(1.0, 0.0), 0.0)
+        # after reset the very first output must equal the model's initial output
+        fresh = lua.execute(lua_src)
+        c = fresh(lua.table(1.0, 0.0), 0.0)
+        self.assertAlmostEqual(float(b[1][1]), float(c[1][1]), places=9)
+        self.assertNotAlmostEqual(float(a[1][1]), float(c[1][1]), places=2)
+
+    @unittest.skipUnless(HAVE_LUA, "lupa not installed")
+    def test_functional_matches_object_api(self):
+        lua_src = self._tank_source()
+        lua = LuaRuntime(unpack_returned_tuples=True)
+
+        # object API trajectory
+        module = lua.execute(lua_src)
+        mdl = module.new(lua.table(dt=0.01))
+        ref = []
+        for k in range(31):
+            t = round(k * 0.01, 10)
+            sp = 1.0 if t >= 0.2 else 0.0
+            ds = 0.3 if t >= 1.2 else 0.0
+            y = mdl.step(mdl, lua.table(sp, ds), t)
+            ref.append((float(y[1][1]), float(y[2][1])))
+
+        # functional facade trajectory (fresh module instance)
+        f = lua.execute(lua_src)
+        got = []
+        for k in range(31):
+            t = round(k * 0.01, 10)
+            sp = 1.0 if t >= 0.2 else 0.0
+            ds = 0.3 if t >= 1.2 else 0.0
+            y = f(lua.table(sp, ds), t)
+            got.append((float(y[1][1]), float(y[2][1])))
+
+        self.assertEqual(len(ref), len(got))
+        for a, b in zip(ref, got):
+            self.assertAlmostEqual(a[0], b[0], places=10)
+            self.assertAlmostEqual(float(a[1]), float(b[1]), places=10)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

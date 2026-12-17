@@ -49,9 +49,11 @@ class TestRunRequest(unittest.TestCase):
             self.assertEqual(fh.read(), res.lua)
         self.assertIn("M.new", res.lua)
         self.assertIn("function Model:step", res.lua)
+        self.assertIn("setmetatable(M, {", res.lua)  # functional callable facade
+        self.assertIn("function M.reset()", res.lua)
         self.assertIn("tank.mdl", res.summary)
         self.assertIn("9 个模块", res.summary)
-        self.assertIn("616 行", res.summary)
+        self.assertRegex(res.summary, r"\d+ 行")
 
     def test_compile_default_output_next_to_model(self):
         model = os.path.join(self.tmp, "tank.mdl")
