@@ -6,8 +6,7 @@
 ## 使用说明  
 我寻思应该没啥要说明的。  
   
-使用的时候应该会有报错，比如报`失败:EV Algorithm 1/高转速转矩限制(放在功率限制之前)/Max Motor Trq vs. Spd Curve1(Lookup_n-D): parameter 'Table' = 'mot.trq': unexpected character '.' in 'mot.trq'
-simulink`一般意味着你的Lookup_n-D查找表模块里面用了matlab工作空间里面的变量mot.trq，脚本显然是没法读到的，需要你把引用的变量替换成实际数值。  
+使用的时候应该会有报错，比如报`失败:EV Algorithm 1/高转速转矩限制(放在功率限制之前)/Max Motor Trq vs. Spd Curve1(Lookup_n-D): parameter 'Table' = 'mot.trq': unexpected character '.' in'mot.trq'simulink`一般意味着你的Lookup_n-D查找表模块里面用了matlab工作空间里面的变量mot.trq，脚本显然是没法读到的，需要你把引用的变量替换成实际数值。  
 又比如报错告诉你碰到了一个unknown symbol那就是碰上脚本不认识的模块了，需要让ai把这个模块的翻译规则写到blocks.py里面。你可以告诉我，或者自己解决它。  
 
 
