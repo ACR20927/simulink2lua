@@ -4,8 +4,9 @@
 半年前备考期末周的时候我就想干这个了。很不幸我的编译原理只考了七十多分，还是让ds大人来干这个活吧。  
 
 ## 使用说明  
-我寻思应该没啥要说明的。  
-  
+如图，我寻思应该没啥要说明的。  
+  <img width="1041" height="804" alt="image" src="https://github.com/user-attachments/assets/76f93c53-fac7-4d42-8816-3814eff65cd7" />
+
 使用的时候大概率会有报错，比如报
 ```
 失败:EV Algorithm 1/高转速转矩限制(放在功率限制之前)/Max Motor Trq vs. Spd Curve1(Lookup_n-D):
