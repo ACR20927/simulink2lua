@@ -1,0 +1,32 @@
+# ===== 最终回归测试（示例/README 齐全、main.py 输出微调后） =====
+# 时间: 2026-12-18 04:42:48 +0800
+# 命令: python -m unittest discover -s tests -v
+test_cli_algebraic_loop_message (test_compiler.TestCli.test_cli_algebraic_loop_message) ... ok
+test_cli_compiles_example (test_compiler.TestCli.test_cli_compiles_example) ... ok
+test_cli_help (test_compiler.TestCli.test_cli_help) ... ok
+test_cli_missing_file (test_compiler.TestCli.test_cli_missing_file) ... ok
+test_cli_subsystem_option (test_compiler.TestCli.test_cli_subsystem_option) ... ok
+test_algebraic_loop_raises_with_block_names (test_compiler.TestFlattenAndSchedule.test_algebraic_loop_raises_with_block_names) ... ok
+test_bad_numeric_parameter_rejected (test_compiler.TestFlattenAndSchedule.test_bad_numeric_parameter_rejected) ... ok
+test_flatten_nested_subsystems (test_compiler.TestFlattenAndSchedule.test_flatten_nested_subsystems) ... ok
+test_flatten_subsystem_scope_selection (test_compiler.TestFlattenAndSchedule.test_flatten_subsystem_scope_selection) ... ok
+test_stateful_block_breaks_feedback_loop (test_compiler.TestFlattenAndSchedule.test_stateful_block_breaks_feedback_loop) ... ok
+test_subsystem_not_found_lists_available (test_compiler.TestFlattenAndSchedule.test_subsystem_not_found_lists_available) ... ok
+test_topo_order_respects_dependencies (test_compiler.TestFlattenAndSchedule.test_topo_order_respects_dependencies) ... ok
+test_unknown_block_rejected (test_compiler.TestFlattenAndSchedule.test_unknown_block_rejected) ... ok
+test_dt_override_auto_time_and_reset (test_compiler.TestGeneratedLua.test_dt_override_auto_time_and_reset) ... ok
+test_generated_code_is_plain_lua (test_compiler.TestGeneratedLua.test_generated_code_is_plain_lua) ... ok
+test_integrator_gain_saturation (test_compiler.TestGeneratedLua.test_integrator_gain_saturation) ... ok
+test_step_sum_product (test_compiler.TestGeneratedLua.test_step_sum_product) ... ok
+test_subsystem_selection_end_to_end (test_compiler.TestGeneratedLua.test_subsystem_selection_end_to_end) ... ok
+test_unit_delay_feedback (test_compiler.TestGeneratedLua.test_unit_delay_feedback) ... ok
+test_comments_escaped_quotes_and_arrays (test_compiler.TestMdlParser.test_comments_escaped_quotes_and_arrays) ... ok
+test_parse_tree (test_compiler.TestMdlParser.test_parse_tree) ... ok
+test_unclosed_brace_raises_parse_error (test_compiler.TestMdlParser.test_unclosed_brace_raises_parse_error) ... ok
+test_unterminated_string_raises_parse_error (test_compiler.TestMdlParser.test_unterminated_string_raises_parse_error) ... ok
+
+----------------------------------------------------------------------
+Ran 23 tests in 3.221s
+
+OK
+# 退出码: 0

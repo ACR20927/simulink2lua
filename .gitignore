@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+.eggs/
+
+# Build artifacts (rebuilt by build.bat)
+dist/
+
+# WorkBuddy local data / canvas artifacts
+.workbuddy/
+*.miora
+
+# Scratch / probe folders
+_probe*/
+_r/

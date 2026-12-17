@@ -1,0 +1,273 @@
+# ===== TDD Red 阶段：测试先于实现编写并运行，确认功能尚未满足 =====
+# 时间: 2026-12-18 04:32:50 +0800
+# 命令: python -m unittest discover -s tests -v
+test_cli_algebraic_loop_message (test_compiler.TestCli.test_cli_algebraic_loop_message) ... FAIL
+test_cli_compiles_example (test_compiler.TestCli.test_cli_compiles_example) ... skipped '示例模型不存在'
+test_cli_help (test_compiler.TestCli.test_cli_help) ... FAIL
+test_cli_missing_file (test_compiler.TestCli.test_cli_missing_file) ... FAIL
+test_cli_subsystem_option (test_compiler.TestCli.test_cli_subsystem_option) ... FAIL
+test_algebraic_loop_raises_with_block_names (test_compiler.TestFlattenAndSchedule.test_algebraic_loop_raises_with_block_names) ... ERROR
+test_bad_numeric_parameter_rejected (test_compiler.TestFlattenAndSchedule.test_bad_numeric_parameter_rejected) ... ERROR
+test_flatten_nested_subsystems (test_compiler.TestFlattenAndSchedule.test_flatten_nested_subsystems) ... ERROR
+test_flatten_subsystem_scope_selection (test_compiler.TestFlattenAndSchedule.test_flatten_subsystem_scope_selection) ... ERROR
+test_stateful_block_breaks_feedback_loop (test_compiler.TestFlattenAndSchedule.test_stateful_block_breaks_feedback_loop) ... ERROR
+test_subsystem_not_found_lists_available (test_compiler.TestFlattenAndSchedule.test_subsystem_not_found_lists_available) ... ERROR
+test_topo_order_respects_dependencies (test_compiler.TestFlattenAndSchedule.test_topo_order_respects_dependencies) ... ERROR
+test_unknown_block_rejected (test_compiler.TestFlattenAndSchedule.test_unknown_block_rejected) ... ERROR
+test_dt_override_auto_time_and_reset (test_compiler.TestGeneratedLua.test_dt_override_auto_time_and_reset) ... ERROR
+test_generated_code_is_plain_lua (test_compiler.TestGeneratedLua.test_generated_code_is_plain_lua) ... ERROR
+test_integrator_gain_saturation (test_compiler.TestGeneratedLua.test_integrator_gain_saturation) ... ERROR
+test_step_sum_product (test_compiler.TestGeneratedLua.test_step_sum_product) ... ERROR
+test_subsystem_selection_end_to_end (test_compiler.TestGeneratedLua.test_subsystem_selection_end_to_end) ... ERROR
+test_unit_delay_feedback (test_compiler.TestGeneratedLua.test_unit_delay_feedback) ... ERROR
+test_comments_escaped_quotes_and_arrays (test_compiler.TestMdlParser.test_comments_escaped_quotes_and_arrays) ... ERROR
+test_parse_tree (test_compiler.TestMdlParser.test_parse_tree) ... ERROR
+test_unclosed_brace_raises_parse_error (test_compiler.TestMdlParser.test_unclosed_brace_raises_parse_error) ... ERROR
+test_unterminated_string_raises_parse_error (test_compiler.TestMdlParser.test_unterminated_string_raises_parse_error) ... ERROR
+
+======================================================================
+ERROR: test_algebraic_loop_raises_with_block_names (test_compiler.TestFlattenAndSchedule.test_algebraic_loop_raises_with_block_names)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 318, in test_algebraic_loop_raises_with_block_names
+    flat = flatten_model(build_system(model_algebraic_loop()))
+                         ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\compiler.py", line 14, in build_system
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_bad_numeric_parameter_rejected (test_compiler.TestFlattenAndSchedule.test_bad_numeric_parameter_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 350, in test_bad_numeric_parameter_rejected
+    compile_model(text)
+    ~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\compiler.py", line 29, in compile_model
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_flatten_nested_subsystems (test_compiler.TestFlattenAndSchedule.test_flatten_nested_subsystems)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 275, in test_flatten_nested_subsystems
+    system = build_system(model_nested_subsystem())
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\compiler.py", line 14, in build_system
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_flatten_subsystem_scope_selection (test_compiler.TestFlattenAndSchedule.test_flatten_subsystem_scope_selection)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 285, in test_flatten_subsystem_scope_selection
+    system = build_system(model_subsystem())
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\compiler.py", line 14, in build_system
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_stateful_block_breaks_feedback_loop (test_compiler.TestFlattenAndSchedule.test_stateful_block_breaks_feedback_loop)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 327, in test_stateful_block_breaks_feedback_loop
+    flat = flatten_model(build_system(model_unit_delay()))
+                         ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\compiler.py", line 14, in build_system
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_subsystem_not_found_lists_available (test_compiler.TestFlattenAndSchedule.test_subsystem_not_found_lists_available)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 297, in test_subsystem_not_found_lists_available
+    system = build_system(model_subsystem())
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\compiler.py", line 14, in build_system
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_topo_order_respects_dependencies (test_compiler.TestFlattenAndSchedule.test_topo_order_respects_dependencies)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 305, in test_topo_order_respects_dependencies
+    flat = flatten_model(build_system(model_sources()))
+                         ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\compiler.py", line 14, in build_system
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_unknown_block_rejected (test_compiler.TestFlattenAndSchedule.test_unknown_block_rejected)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 338, in test_unknown_block_rejected
+    compile_model(text)
+    ~~~~~~~~~~~~~^^^^^^
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\compiler.py", line 29, in compile_model
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_dt_override_auto_time_and_reset (test_compiler.TestGeneratedLua.test_dt_override_auto_time_and_reset)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 416, in test_dt_override_auto_time_and_reset
+    module = lua.execute(compile_model(model_integrator()))
+                         ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\compiler.py", line 29, in compile_model
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_generated_code_is_plain_lua (test_compiler.TestGeneratedLua.test_generated_code_is_plain_lua)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 370, in test_generated_code_is_plain_lua
+    src = compile_model(model_unit_delay())
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\compiler.py", line 29, in compile_model
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_integrator_gain_saturation (test_compiler.TestGeneratedLua.test_integrator_gain_saturation)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 386, in test_integrator_gain_saturation
+    out = self._run_steps(model_integrator(), [
+        (0.0, [1.0]), (0.1, [5.0]), (0.2, [0.0]),
+    ], dt=0.1)
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 363, in _run_steps
+    module = lua.execute(compile_model(text, dt=dt))
+                         ~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\compiler.py", line 29, in compile_model
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_step_sum_product (test_compiler.TestGeneratedLua.test_step_sum_product)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 394, in test_step_sum_product
+    out = self._run_steps(model_sources(), [
+        (0.0, [2.0]), (0.02, [2.0]), (0.04, [0.5]),
+    ])
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 363, in _run_steps
+    module = lua.execute(compile_model(text, dt=dt))
+                         ~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\compiler.py", line 29, in compile_model
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_subsystem_selection_end_to_end (test_compiler.TestGeneratedLua.test_subsystem_selection_end_to_end)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 407, in test_subsystem_selection_end_to_end
+    module = lua.execute(compile_model(model_subsystem(), subsystem="Ctrl", dt=0.5))
+                         ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\compiler.py", line 29, in compile_model
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_unit_delay_feedback (test_compiler.TestGeneratedLua.test_unit_delay_feedback)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 377, in test_unit_delay_feedback
+    out = self._run_steps(model_unit_delay(), [
+        (0.0, [1.0]), (0.01, [1.0]), (0.02, [0.0]),
+    ])
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 363, in _run_steps
+    module = lua.execute(compile_model(text, dt=dt))
+                         ~~~~~~~~~~~~~^^^^^^^^^^^^^
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\compiler.py", line 29, in compile_model
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_comments_escaped_quotes_and_arrays (test_compiler.TestMdlParser.test_comments_escaped_quotes_and_arrays)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 255, in test_comments_escaped_quotes_and_arrays
+    root = parse_mdl(text)
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\mdl_parser.py", line 28, in parse_mdl
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_parse_tree (test_compiler.TestMdlParser.test_parse_tree)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 226, in test_parse_tree
+    root = parse_mdl(model_sources())
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\mdl_parser.py", line 28, in parse_mdl
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_unclosed_brace_raises_parse_error (test_compiler.TestMdlParser.test_unclosed_brace_raises_parse_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 263, in test_unclosed_brace_raises_parse_error
+    parse_mdl('Model {\n  Name "x"\n')
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\mdl_parser.py", line 28, in parse_mdl
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+ERROR: test_unterminated_string_raises_parse_error (test_compiler.TestMdlParser.test_unterminated_string_raises_parse_error)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 267, in test_unterminated_string_raises_parse_error
+    parse_mdl('Model {\n  Name "abc\n}\n')
+    ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\mdl_parser.py", line 28, in parse_mdl
+    raise NotImplementedError
+NotImplementedError
+
+======================================================================
+FAIL: test_cli_algebraic_loop_message (test_compiler.TestCli.test_cli_algebraic_loop_message)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 473, in test_cli_algebraic_loop_message
+    self.assertIn("代数环", res.stderr)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '代数环' not found in 'main.py 尚未实现\n'
+
+======================================================================
+FAIL: test_cli_help (test_compiler.TestCli.test_cli_help)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 477, in test_cli_help
+    self.assertEqual(res.returncode, 0)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 != 0
+
+======================================================================
+FAIL: test_cli_missing_file (test_compiler.TestCli.test_cli_missing_file)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 466, in test_cli_missing_file
+    self.assertIn("找不到", res.stderr)
+    ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: '找不到' not found in 'main.py 尚未实现\n'
+
+======================================================================
+FAIL: test_cli_subsystem_option (test_compiler.TestCli.test_cli_subsystem_option)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "C:\Users\lcz\WorkBuddy\2026-12-18-03-40-37\202430450985_梁城甄_项目设计\源代码\tests\test_compiler.py", line 460, in test_cli_subsystem_option
+    self.assertEqual(res.returncode, 0, res.stderr)
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError: 1 != 0 : main.py 尚未实现
+
+
+----------------------------------------------------------------------
+Ran 23 tests in 2.305s
+
+FAILED (failures=4, errors=18, skipped=1)
+# 退出码: 1

@@ -1,0 +1,230 @@
+# Tank level controller demo model (classic Simulink .mdl text format)
+#
+#   setpoint ──► [ Controller ] ──► u ──► (+) ──► [ 1 / (0.8 s + 1) ] ──► level ──┐
+#   disturbance ─────────────────────► (-)          ▲                            │
+#                                                   └──────── pv ────────────────┘
+#
+# Controller (subsystem):  err = sp - pv
+#                          i   = i[n-1] + Ki * err      (explicit forward Euler)
+#                          u   = saturate(Kp * err + i, -10 .. 10)
+Model {
+  Name			"tank"
+  System {
+    Name			"tank"
+    Block {
+      BlockType			Inport
+      Name			"setpoint"
+      Port			"1"
+      Ports			[1, 1]
+    }
+    Block {
+      BlockType			Inport
+      Name			"disturbance"
+      Port			"2"
+      Ports			[1, 1]
+    }
+    Block {
+      BlockType			SubSystem
+      Name			"Controller"
+      Ports			[2, 1]
+      System {
+        Name			"Controller"
+        Block {
+          BlockType			Inport
+          Name			"sp"
+          Port			"1"
+          Ports			[1, 1]
+        }
+        Block {
+          BlockType			Inport
+          Name			"pv"
+          Port			"2"
+          Ports			[1, 1]
+        }
+        Block {
+          BlockType			Outport
+          Name			"u"
+          Port			"1"
+          Ports			[1, 1]
+        }
+        Block {
+          BlockType			Sum
+          Name			"err"
+          Ports			[2, 1]
+          Inputs			"+-"
+        }
+        Block {
+          BlockType			Gain
+          Name			"Kp"
+          Ports			[1, 1]
+          Gain			"2"
+        }
+        Block {
+          BlockType			Gain
+          Name			"Ki"
+          Ports			[1, 1]
+          Gain			"0.1"
+        }
+        Block {
+          BlockType			Sum
+          Name			"i_sum"
+          Ports			[2, 1]
+          Inputs			"++"
+        }
+        Block {
+          BlockType			UnitDelay
+          Name			"i_prev"
+          Ports			[1, 1]
+          InitialCondition		"0"
+        }
+        Block {
+          BlockType			Sum
+          Name			"sum_all"
+          Ports			[2, 1]
+          Inputs			"++"
+        }
+        Block {
+          BlockType			Saturation
+          Name			"lim"
+          Ports			[1, 1]
+          UpperLimit			"10"
+          LowerLimit			"-10"
+        }
+        Line {
+          SrcBlock			"sp"
+          SrcPort			1
+          DstBlock			"err"
+          DstPort			1
+        }
+        Line {
+          SrcBlock			"pv"
+          SrcPort			1
+          DstBlock			"err"
+          DstPort			2
+        }
+        Line {
+          SrcBlock			"err"
+          SrcPort			1
+          DstBlock			"Kp"
+          DstPort			1
+          Branch {
+            DstBlock			"Ki"
+            DstPort			1
+          }
+        }
+        Line {
+          SrcBlock			"i_sum"
+          SrcPort			1
+          DstBlock			"i_prev"
+          DstPort			1
+          Branch {
+            DstBlock			"sum_all"
+            DstPort			2
+          }
+        }
+        Line {
+          SrcBlock			"Ki"
+          SrcPort			1
+          DstBlock			"i_sum"
+          DstPort			2
+        }
+        Line {
+          SrcBlock			"i_prev"
+          SrcPort			1
+          DstBlock			"i_sum"
+          DstPort			1
+        }
+        Line {
+          SrcBlock			"Kp"
+          SrcPort			1
+          DstBlock			"sum_all"
+          DstPort			1
+        }
+        Line {
+          SrcBlock			"sum_all"
+          SrcPort			1
+          DstBlock			"lim"
+          DstPort			1
+        }
+        Line {
+          SrcBlock			"lim"
+          SrcPort			1
+          DstBlock			"u"
+          DstPort			1
+        }
+      }
+    }
+    Block {
+      BlockType			Sum
+      Name			"s_plant"
+      Ports			[2, 1]
+      Inputs			"+-"
+    }
+    Block {
+      BlockType			TransferFcn
+      Name			"plant"
+      Ports			[1, 1]
+      Numerator			"[1]"
+      Denominator			"[0.8 1]"
+    }
+    Block {
+      BlockType			Outport
+      Name			"level"
+      Port			"1"
+      Ports			[1, 1]
+    }
+    Block {
+      BlockType			Outport
+      Name			"control"
+      Port			"2"
+      Ports			[1, 1]
+    }
+    Block {
+      BlockType			Scope
+      Name			"scope"
+      Ports			[1, 0]
+    }
+    Line {
+      SrcBlock			"setpoint"
+      SrcPort			1
+      DstBlock			"Controller"
+      DstPort			1
+    }
+    Line {
+      SrcBlock			"disturbance"
+      SrcPort			1
+      DstBlock			"s_plant"
+      DstPort			2
+    }
+    Line {
+      SrcBlock			"Controller"
+      SrcPort			1
+      DstBlock			"s_plant"
+      DstPort			1
+      Branch {
+        DstBlock			"control"
+        DstPort			1
+      }
+    }
+    Line {
+      SrcBlock			"s_plant"
+      SrcPort			1
+      DstBlock			"plant"
+      DstPort			1
+    }
+    Line {
+      SrcBlock			"plant"
+      SrcPort			1
+      DstBlock			"level"
+      DstPort			1
+      Branch {
+        DstBlock			"Controller"
+        DstPort			2
+      }
+      Branch {
+        DstBlock			"scope"
+        DstPort			1
+      }
+    }
+  }
+}
