@@ -3,9 +3,11 @@
 Public API
 ----------
 >>> from simulink2lua import compile_model
->>> lua_source = compile_model("controller.mdl", subsystem="Controller", dt=0.01)
+>>> lua_source = compile_model("controller.mdl", subsystem="Controller",
+...                            func_name="Controller")
+>>> # the generated Lua chunk defines: Controller(t, p1..pN, g1..gM)
 """
-from .codegen import DEFAULT_DT, VERSION, LuaGenerator, compile_model, load_runtime
+from .codegen import VERSION, LuaGenerator, compile_model, load_runtime
 from .errors import (
     AlgebraicLoopError, ModelError, ParamError, ParseError, SimulinkLuaError,
     UnsupportedBlockError,
@@ -17,7 +19,7 @@ __version__ = VERSION
 
 __all__ = [
     "compile_model", "LuaGenerator", "load_runtime", "load_model", "find_scope_system",
-    "flatten", "FlatNetlist", "DEFAULT_DT", "VERSION", "__version__",
+    "flatten", "FlatNetlist", "VERSION", "__version__",
     "SimulinkLuaError", "ParseError", "ModelError", "ParamError",
     "UnsupportedBlockError", "AlgebraicLoopError",
 ]

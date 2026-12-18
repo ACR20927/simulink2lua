@@ -19,11 +19,7 @@ sys.path.insert(0, ROOT)
 from simulink2lua import compile_model  # noqa: E402
 from simulink2lua.errors import SimulinkLuaError, UnsupportedBlockError  # noqa: E402
 
-try:
-    from lupa import LuaRuntime
-    HAVE_LUA = True
-except Exception:  # pragma: no cover
-    HAVE_LUA = False
+from _flat import HAVE_LUA, load  # noqa: E402
 
 
 # ----------------------------------------------------------------------------
@@ -137,13 +133,12 @@ def _load_text(text):
 
 
 def _run(lua_source, times):
-    lua = LuaRuntime(unpack_returned_tuples=True)
-    module = lua.execute(lua_source)
-    mdl = module.new(lua.table(dt=0.01))
+    _, fn = load(lua_source)
     out = []
     for t in times:
-        y = mdl.step(mdl, lua.table(), t)
-        out.append([float(y[i][1]) for i in range(1, len(y) + 1)])
+        y = fn(t)
+        row = y if isinstance(y, tuple) else (y,)
+        out.append([float(arr[1]) for arr in row])
     return out
 
 

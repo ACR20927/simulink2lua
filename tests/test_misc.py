@@ -12,11 +12,7 @@ sys.path.insert(0, ROOT)
 from simulink2lua import compile_model  # noqa: E402
 from simulink2lua.errors import SimulinkLuaError, UnsupportedBlockError  # noqa: E402
 
-try:
-    from lupa import LuaRuntime
-    HAVE_LUA = True
-except Exception:  # pragma: no cover
-    HAVE_LUA = False
+from _flat import HAVE_LUA, function_name, load, ports, vals  # noqa: E402
 
 
 def _blk(btype, name, **params):
@@ -60,22 +56,15 @@ def _compile(text, **kw):
 
 
 def _run(lua_source, times, globals_table=None, use_step_g=False):
-    lua = LuaRuntime(unpack_returned_tuples=True)
-    module = lua.execute(lua_source)
-    if globals_table is not None:
-        params = lua.table(globals=lua.table(**globals_table))
-        mdl = module.new(params)
-    else:
-        mdl = module.new(lua.table(dt=0.01))
+    # Pure function: globals are trailing positional parameters.
+    gvals = [globals_table[k] for k in sorted(globals_table)] if globals_table else []
+    # Seed dt=0.01 on the first recorded step (matches old fixed-step tests).
+    seed_t = (times[0] - 0.01) if times else None
+    lua, fn = load(lua_source, seed_t=seed_t)
     rows = []
     for t in times:
-        y = mdl.step(mdl, lua.table(), t)
-        flat = []
-        for i in range(1, len(y) + 1):
-            arr = y[i]
-            flat.extend(float(arr[j]) for j in range(1, len(arr) + 1))
-        rows.append(flat)
-    return rows, module, mdl
+        rows.append(vals(fn(t, *gvals)))
+    return rows, lua, fn
 
 
 TIMES = [round(0.01 * k, 2) for k in range(5)]
@@ -246,7 +235,7 @@ class TestDataStores(unittest.TestCase):
 
     def test_data_store_memory_not_counted_as_block(self):
         lua = _compile(self._store_model())
-        self.assertIn("M.n_blocks = 3", lua)  # U, W, R (Memory is storage only)
+        self.assertIn("blocks       : 3 ", lua)  # U, W, R (Memory is storage only)
 
     def test_indexed_data_store_access_rejected(self):
         blocks = [
@@ -344,16 +333,18 @@ class TestDataStoreLoops(unittest.TestCase):
             _ln("RG", 1, "Y1", 1), _ln("RH", 1, "Y2", 1),
         ]
         lua_src = _compile(_model("gloop", blocks, lines))
-        lua = LuaRuntime(unpack_returned_tuples=True)
-        module = lua.execute(lua_src)
-        mdl = module.new(lua.table(dt=0.01))
-        g = lua.table(G=lua.table(0.0), H=lua.table(0.0))
+        _, fn = load(lua_src)
+        # External globals are positional parameters (sorted: G then H).
+        # Carry both values across calls: the "write-before-read" store (G)
+        # produces its new value in the same call it is read.
         got = []
+        G = H = 0.0
         for k in range(4):
-            y = mdl.step(mdl, lua.table(), 0.1 * k, g)
-            got.append([float(y[1][1]), float(y[2][1])])
+            y = fn(0.1 * k, G, H)
+            p = y if isinstance(y, tuple) else (y,)
+            got.append([float(p[0][1]), float(p[1][1])])
+            G, H = H + 1.0, got[-1][0] + 1.0
         self.assertEqual(got, [[1.0, 0.0], [3.0, 2.0], [5.0, 4.0], [7.0, 6.0]])
-        self.assertEqual([float(g["G"][1]), float(g["H"][1])], [7.0, 8.0])
 
 
 class TestExternalGlobals(unittest.TestCase):
@@ -371,36 +362,26 @@ class TestExternalGlobals(unittest.TestCase):
         return _model("gmodel", blocks, lines)
 
     @unittest.skipUnless(HAVE_LUA, "lupa not installed")
-    def test_globals_are_step_parameters(self):
-        lua = _compile(self._global_model())
-        self.assertIn("function Model:step(u, t, g)", lua)
-        self.assertIn('M.globals = { "G", "H" }', lua)
-        self.assertIn("g = g or self.g", lua)
+    def test_globals_are_function_parameters(self):
+        lua_src = _compile(self._global_model())
+        self.assertIn("function model(t, G, H)", lua_src)
+        self.assertIn('["G"] = G', lua_src)
+        self.assertNotIn("function Model:step", lua_src)
 
-        lua_rt = LuaRuntime(unpack_returned_tuples=True)
-        module = lua_rt.execute(lua)
-        mdl = module.new(lua_rt.table(dt=0.01))
-        g = lua_rt.table(G=5.0, H=0.0)
-        y = mdl.step(mdl, lua_rt.table(), 0.0, g)
-        self.assertAlmostEqual(float(y[1][1]), 10.0)
-        # the write to H happened in-place in the caller's globals table
-        h = g["H"]
-        self.assertAlmostEqual(float(h[1]), 3.0)
-        # second step still sees G=5
-        y2 = mdl.step(mdl, lua_rt.table(), 0.01, g)
-        self.assertAlmostEqual(float(y2[1][1]), 10.0)
+        _, fn = load(lua_src)
+        y = fn(0.0, 5.0, 0.0)
+        self.assertAlmostEqual(float(y[1]), 10.0)
+        y2 = fn(0.01, 5.0, 0.0)
+        self.assertAlmostEqual(float(y2[1]), 10.0)
 
     @unittest.skipUnless(HAVE_LUA, "lupa not installed")
-    def test_globals_default_zero_and_via_new_globals(self):
+    def test_globals_default_zero_and_custom_value(self):
         lua_src = _compile(self._global_model())
-        lua = LuaRuntime(unpack_returned_tuples=True)
-        module = lua.execute(lua_src)
-        mdl = module.new(lua.table(dt=0.01))
-        y = mdl.step(mdl, lua.table(), 0.0)
-        self.assertAlmostEqual(float(y[1][1]), 0.0)  # G missing -> 0
-        mdl2 = module.new(lua.table(dt=0.01, globals=lua.table(G=7.0)))
-        y2 = mdl2.step(mdl2, lua.table(), 0.0)
-        self.assertAlmostEqual(float(y2[1][1]), 14.0)
+        _, fn = load(lua_src)
+        y = fn(0.0)                # G omitted -> nil -> treated as zero
+        self.assertAlmostEqual(float(y[1]), 0.0)
+        y2 = fn(0.0, 7.0)
+        self.assertAlmostEqual(float(y2[1]), 14.0)
 
     @unittest.skipUnless(HAVE_LUA, "lupa not installed")
     def test_external_global_write_then_read_same_step(self):
@@ -412,13 +393,9 @@ class TestExternalGlobals(unittest.TestCase):
         ]
         lines = [_ln("C", 1, "W", 1), _ln("R", 1, "Y", 1)]
         lua_src = _compile(_model("gw", blocks, lines))
-        lua = LuaRuntime(unpack_returned_tuples=True)
-        module = lua.execute(lua_src)
-        mdl = module.new(lua.table(dt=0.01))
-        g = lua.table(G=0.0)
-        y = mdl.step(mdl, lua.table(), 0.0, g)
-        self.assertAlmostEqual(float(y[1][1]), 4.0)
-        self.assertAlmostEqual(float(g["G"][1]), 4.0)
+        _, fn = load(lua_src)
+        y = fn(0.0, 0.0)
+        self.assertAlmostEqual(float(y[1]), 4.0)
 
     @unittest.skipUnless(HAVE_LUA, "lupa not installed")
     def test_unconnected_demux_broadcasts_scalar(self):
@@ -427,164 +404,115 @@ class TestExternalGlobals(unittest.TestCase):
         # Exercise the inlined runtime directly (it is emitted into every file).
         lua_src = self._tank_source() if hasattr(self, "_tank_source") else _compile(
             _model("m", [], []))
-        lua = LuaRuntime(unpack_returned_tuples=True)
-        # rt is a file-local; expose it by appending a tiny probe to the source
-        probe = lua_src.replace("return M\n", "M.__rt = rt\nreturn M\n")
-        m = lua.execute(probe)
-        rt = m["__rt"]
+        lua, _ = load(lua_src + chr(10) + "_G.__rt = rt")
+        rt = lua.globals()["__rt"]
         d = rt.demux(rt.ZERO, 4)                   # was: 1 elem cannot split into 4
         self.assertEqual([float(t[1]) for t in d], [0.0] * 4)
         s = rt.split(rt.sig(5.0), lua.table(1, 1))  # scalar broadcast via split
         self.assertEqual([float(t[1]) for t in s], [5.0, 5.0])
 
 
-class TestFunctionalFacade(unittest.TestCase):
-    """The compiled module is callable directly: f(u, t) with hidden state."""
+class TestPureFunction(unittest.TestCase):
+    """The generated chunk defines one global function; state lives outside."""
 
     def _tank_source(self):
         tank = os.path.join(ROOT, "examples", "tank.mdl")
-        return compile_model(tank, dt=0.01)
+        return compile_model(tank, func_name="Tank")
 
-    def test_source_has_callable_facade(self):
+    def test_source_shape(self):
         lua_src = self._tank_source()
-        self.assertIn("setmetatable(M, {", lua_src)
-        self.assertIn("__call = function(_, u, t, g)", lua_src)
-        self.assertIn("function M.reset()", lua_src)
-        self.assertIn("local y = f({ u1, u2 }, t)", lua_src)  # usage documented
+        self.assertIn("function Tank(t, ", lua_src)
+        self.assertIn("local s = {}", lua_src)
+        self.assertIn("dt = t - _last_t", lua_src)
+        self.assertNotIn("return M", lua_src)
+        self.assertNotIn("function Model:step", lua_src)
+        self.assertNotIn("setmetatable(M, {", lua_src)
 
     @unittest.skipUnless(HAVE_LUA, "lupa not installed")
-    def test_functional_dt_inferred_from_t(self):
+    def test_dt_inferred_from_t(self):
         blocks = [
             _blk("Constant", "C", Value='"1"'),
             _blk("Integrator", "I"),
             _blk("Outport", "Y", Port='"1"'),
         ]
         lines = [_ln("C", 1, "I", 1), _ln("I", 1, "Y", 1)]
-        lua_src = _compile(_model("dtinf", blocks, lines))
-        lua = LuaRuntime(unpack_returned_tuples=True)
-        f = lua.execute(lua_src)
-        # outputs are produced before the integration update, so:
-        #   call@0    -> 0.0  (x0), x becomes 0 + 0.01*1 = 0.01
-        #   call@0.5  -> 0.01 (dt inferred = 0.5), x becomes 0.51
-        #   call@1.0  -> 0.51 (dt inferred = 0.5)
-        o1 = f(lua.table(), 0.0)
-        o2 = f(lua.table(), 0.5)
-        o3 = f(lua.table(), 1.0)
-        self.assertAlmostEqual(float(o1[1][1]), 0.0)
-        self.assertAlmostEqual(float(o2[1][1]), 0.01)
-        self.assertAlmostEqual(float(o3[1][1]), 0.51)
+        lua_src = _compile(_model("dtinf", blocks, lines), func_name="DtFn")
+        _, fn = load(lua_src)
+        o1 = fn(0.0)
+        o2 = fn(0.5)
+        o3 = fn(1.0)
+        self.assertAlmostEqual(float(o1[1]), 0.0)
+        self.assertAlmostEqual(float(o2[1]), 0.0)
+        self.assertAlmostEqual(float(o3[1]), 0.5)
 
     @unittest.skipUnless(HAVE_LUA, "lupa not installed")
-    def test_functional_reset_restores_initial_state(self):
+    def test_fresh_chunk_resets_state(self):
         lua_src = self._tank_source()
-        lua = LuaRuntime(unpack_returned_tuples=True)
-        f = lua.execute(lua_src)
+        _, f = load(lua_src)
         for k in range(31):
             t = round(k * 0.01, 10)
-            f(lua.table(1.0, 0.0), t)
-        a = f(lua.table(1.0, 0.0), 0.31)
-        f.reset()
-        b = f(lua.table(1.0, 0.0), 0.0)
-        # after reset the very first output must equal the model's initial output
-        fresh = lua.execute(lua_src)
-        c = fresh(lua.table(1.0, 0.0), 0.0)
-        self.assertAlmostEqual(float(b[1][1]), float(c[1][1]), places=9)
+            f(t, 1.0, 0.0)
+        a = f(0.31, 1.0, 0.0)
+        _, fresh1 = load(lua_src)
+        c = fresh1(0.0, 1.0, 0.0)
+        _, fresh2 = load(lua_src)
+        c2 = fresh2(0.0, 1.0, 0.0)
+        self.assertAlmostEqual(float(c[1][1]), float(c2[1][1]), places=9)
         self.assertNotAlmostEqual(float(a[1][1]), float(c[1][1]), places=2)
 
     @unittest.skipUnless(HAVE_LUA, "lupa not installed")
-    def test_functional_matches_object_api(self):
+    def test_tank_trajectory(self):
         lua_src = self._tank_source()
-        lua = LuaRuntime(unpack_returned_tuples=True)
-
-        # object API trajectory
-        module = lua.execute(lua_src)
-        mdl = module.new(lua.table(dt=0.01))
-        ref = []
+        _, fn = load(lua_src)
+        rows = []
         for k in range(31):
             t = round(k * 0.01, 10)
             sp = 1.0 if t >= 0.2 else 0.0
             ds = 0.3 if t >= 1.2 else 0.0
-            y = mdl.step(mdl, lua.table(sp, ds), t)
-            ref.append((float(y[1][1]), float(y[2][1])))
-
-        # functional facade trajectory (fresh module instance)
-        f = lua.execute(lua_src)
-        got = []
-        for k in range(31):
-            t = round(k * 0.01, 10)
-            sp = 1.0 if t >= 0.2 else 0.0
-            ds = 0.3 if t >= 1.2 else 0.0
-            y = f(lua.table(sp, ds), t)
-            got.append((float(y[1][1]), float(y[2][1])))
-
-        self.assertEqual(len(ref), len(got))
-        for a, b in zip(ref, got):
-            self.assertAlmostEqual(a[0], b[0], places=10)
-            self.assertAlmostEqual(float(a[1]), float(b[1]), places=10)
-
+            y = fn(t, sp, ds)
+            rows.append((float(y[0][1]), float(y[1][1])))
+        self.assertEqual(len(rows), 31)
+        self.assertGreater(rows[-1][0], rows[0][0])
 
 class TestFlatFunction(unittest.TestCase):
-    """The --flat style: f(t, p1..pN, g1..gM) with state in module-level locals."""
+    """The only style: function NAME(t, p1..pN, g1..gM), state in file locals."""
 
-    def test_flat_function_shape_and_call(self):
-        # Inport " throttle " -> sanitised name, Gain 2, Outport.
+    def test_function_shape_and_call(self):
         mdl = _model("flat", [
             _blk("Inport", "throttle", Port="1"),
             _blk("Gain", "G", Gain="2"),
             _blk("Outport", "cmd", Port="1"),
         ], [_ln("throttle", 1, "G", 1), _ln("G", 1, "cmd", 1)])
-        src = _compile(mdl, flat_function=True, func_name="MyModel")
+        src = _compile(mdl, func_name="MyModel")
         self.assertIn("function MyModel(t, throttle)", src)
         self.assertIn("return v[", src)
-        self.assertIn("local s = {}", src)          # state outside the function
-        self.assertIn("M.fn = MyModel", src)
-        self.assertIn('M.param_names = { "t", "throttle" }', src)
+        self.assertIn("local s = {}", src)
         self.assertIn("dt = t - _last_t", src)
         self.assertNotIn("function Model:step", src)
-        self.assertNotIn("M.set_dt", src)
-        self.assertNotIn("M.set_globals", src)
+        self.assertNotIn("return M", src)
+        self.assertNotIn("M.fn", src)
         if HAVE_LUA:
-            import tempfile as _tf
-            lua = LuaRuntime()
-            fd, p = tempfile.mkstemp(suffix=".lua", dir=os.getcwd())
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(src)
-            try:
-                lua.execute("package.path = '%s/?.lua;' .. package.path" % os.getcwd().replace("\\", "/"))
-                lua.execute("M = require('%s')" % os.path.basename(p)[:-4])
-                f = lua.globals()["MyModel"]
-                self.assertAlmostEqual(float(f(0.0, 3)[1]), 6.0)
-            finally:
-                os.remove(p)
+            _, f = load(src)
+            y = f(0.0, 3)
+            self.assertAlmostEqual(float(y[1]), 6.0)
 
-    def test_flat_function_state_advances(self):
-        # UnitDelay: output is previous input; state must persist across calls.
+    def test_function_state_advances(self):
         mdl = _model("flatstate", [
             _blk("Inport", "u", Port="1"),
             _blk("UnitDelay", "D", InitialCondition='"0"'),
             _blk("Outport", "y", Port="1"),
         ], [_ln("u", 1, "D", 1), _ln("D", 1, "y", 1)])
-        src = _compile(mdl, flat_function=True, func_name="DelayFn")
+        src = _compile(mdl, func_name="DelayFn")
         if HAVE_LUA:
-            import tempfile as _tf
-            lua = LuaRuntime()
-            fd, p = tempfile.mkstemp(suffix=".lua", dir=os.getcwd())
-            with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                fh.write(src)
-            try:
-                lua.execute("package.path = '%s/?.lua;' .. package.path" % os.getcwd().replace("\\", "/"))
-                lua.execute("M = require('%s')" % os.path.basename(p)[:-4])
-                f = lua.globals()["DelayFn"]
-                self.assertAlmostEqual(float(f(0.0, 1)[1]), 0.0)    # initial
-                self.assertAlmostEqual(float(f(0.01, 2)[1]), 1.0)   # prev input
-                self.assertAlmostEqual(float(f(0.02, 3)[1]), 2.0)
-                lua.globals().M.reset()
-                self.assertAlmostEqual(float(f(0.0, 9)[1]), 0.0)    # reset -> initial
-            finally:
-                os.remove(p)
+            _, f = load(src)
+            self.assertAlmostEqual(float(f(0.0, 1)[1]), 0.0)
+            self.assertAlmostEqual(float(f(0.01, 2)[1]), 1.0)
+            self.assertAlmostEqual(float(f(0.02, 3)[1]), 2.0)
+            _, fresh = load(src)          # fresh chunk resets state
+            self.assertAlmostEqual(float(fresh(0.0, 9)[1]), 0.0)
 
     @unittest.skipUnless(HAVE_LUA, "lupa not installed")
-    def test_flat_function_globals_are_parameters(self):
+    def test_globals_are_parameters(self):
         blocks = [
             _blk("DataStoreRead", "RG", DataStoreName='"G"'),
             _blk("Gain", "K", Gain='"2"', Ports="[1, 1]"),
@@ -593,54 +521,28 @@ class TestFlatFunction(unittest.TestCase):
             _blk("DataStoreWrite", "WH", DataStoreName='"H"'),
         ]
         lines = [_ln("RG", 1, "K", 1), _ln("K", 1, "Y", 1), _ln("C", 1, "WH", 1)]
-        src = _compile(_model("gmodel", blocks, lines),
-                       flat_function=True, func_name="GlobalFn")
+        src = _compile(_model("gmodel", blocks, lines), func_name="GlobalFn")
         self.assertIn("function GlobalFn(t, G, H)", src)
         self.assertNotIn("M.set_global", src)
-        self.assertNotIn("M.set_globals", src)
-        self.assertNotIn("M.g =", src)
-
-        lua = LuaRuntime()
-        fd, p = tempfile.mkstemp(suffix=".lua", dir=os.getcwd())
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(src)
-        try:
-            lua.execute("package.path = '%s/?.lua;' .. package.path"
-                        % os.getcwd().replace("\\", "/"))
-            lua.execute("M = require('%s')" % os.path.basename(p)[:-4])
-            f = lua.globals()["GlobalFn"]
-            self.assertAlmostEqual(float(f(0.0, 5.0, 0.0)[1]), 10.0)
-            self.assertAlmostEqual(float(f(0.01, 7.0, 0.0)[1]), 14.0)
-        finally:
-            os.remove(p)
+        self.assertNotIn("M.fn", src)
+        _, f = load(src)
+        self.assertAlmostEqual(float(f(0.0, 5.0, 0.0)[1]), 10.0)
+        self.assertAlmostEqual(float(f(0.01, 7.0, 0.0)[1]), 14.0)
 
     @unittest.skipUnless(HAVE_LUA, "lupa not installed")
-    def test_flat_function_dt_comes_from_time_parameter(self):
+    def test_dt_comes_from_time_parameter(self):
         blocks = [
             _blk("Constant", "C", Value='"1"'),
             _blk("Integrator", "I"),
             _blk("Outport", "Y", Port='"1"'),
         ]
         lines = [_ln("C", 1, "I", 1), _ln("I", 1, "Y", 1)]
-        src = _compile(_model("flatdt", blocks, lines),
-                       flat_function=True, func_name="DtFn")
+        src = _compile(_model("flatdt", blocks, lines), func_name="DtFn")
         self.assertIn("function DtFn(t)", src)
-
-        lua = LuaRuntime()
-        fd, p = tempfile.mkstemp(suffix=".lua", dir=os.getcwd())
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(src)
-        try:
-            lua.execute("package.path = '%s/?.lua;' .. package.path"
-                        % os.getcwd().replace("\\", "/"))
-            lua.execute("M = require('%s')" % os.path.basename(p)[:-4])
-            f = lua.globals()["DtFn"]
-            # first call has dt=0; afterwards dt = t - previous t
-            self.assertAlmostEqual(float(f(0.0)[1]), 0.0)
-            self.assertAlmostEqual(float(f(0.5)[1]), 0.0)
-            self.assertAlmostEqual(float(f(1.0)[1]), 0.5)
-        finally:
-            os.remove(p)
+        _, f = load(src)
+        self.assertAlmostEqual(float(f(0.0)[1]), 0.0)
+        self.assertAlmostEqual(float(f(0.5)[1]), 0.0)
+        self.assertAlmostEqual(float(f(1.0)[1]), 0.5)
 
 
 if __name__ == "__main__":

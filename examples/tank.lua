@@ -1,29 +1,18 @@
 --[[
   simulink2lua v1.0.0 -- generated Lua model (do not edit by hand)
+  style        : flat function
   source       : tank.mdl
   scope        : <root model>
   blocks       : 9   stateful blocks: 2
   inputs       : 2   outputs: 2
-  default dt   : 0.01 s  (forward Euler for continuous blocks)
 
-  Usage (functional - no new / reset / dt to set):
-    local f = require('this_file')        -- the module itself is callable
-    for k = 0, 300 do
-      local t = k * 0.01                 -- you drive time in Lua
-      local y = f({ u1, u2 }, t)         -- dt comes from successive t
-    end
-    -- state lives inside f and advances on each call;
-    -- call f.reset() to start over with the initial states.
-  Usage (object API - still available):
-    local M = require('this_file')
-    local mdl = M.new({ dt = 0.01 })      -- dt / t0 are optional
-    local y = mdl:step({ u1, u2 })        -- one sample; t advances by dt
-    local y2 = mdl:step({ u1 }, 0.5)      -- or pass t explicitly
-    mdl:reset()                           -- initial states, t = t0
-  Signals are Lua arrays of numbers (a scalar is a 1-element array).
-  Continuous blocks (Integrator, Transfer Fcn, State-Space, Derivative,
-  PID) use forward Euler with step dt; discrete blocks use exact
-  recursions.  The model is compiled for a single sample rate.
+  Usage:
+    dofile('this_file')      -- defines the global function below
+    local y = tank(t, setpoint, disturbance)
+    -- t: absolute time; dt = t - previous t (0 on first call)
+    -- returns 2 value(s), one per Outport
+  Restart from initial state: re-run the file in a fresh Lua chunk.
+  State/holds/signals live in file-local variables before the function.
 ]]
 
 --[[ simulink2lua runtime -----------------------------------------------------
@@ -522,54 +511,33 @@ function rt.rng(seed)
   return setmetatable({ s = s }, RNG)
 end
 
-local Model = {}
-Model.__index = Model
+local _last_t = nil    -- previous call time; dt comes from the caller's t
+local s = {}            -- block states
+local held = {}         -- held values of disabled blocks
+local v = {}            -- signal values (persist for While regions)
 
-local DEFAULT_DT = 0.01
-
-local function init_state(s)
+local function init_state(st)
   -- [9] plant (TransferFcn)
-  s[9] = { x1 = { 0.0 } }
+  st[9] = { x1 = { 0.0 } }
   -- [5] Controller/i_prev (UnitDelay)
-  s[5] = { v = { 0.0 } }
+  st[5] = { v = { 0.0 } }
 end
+init_state(s)
 
-local M = {}
+function tank(t, setpoint, disturbance)
+  if t == nil then t = 0.0 end
+  local dt = 0.0                 -- step derived from the caller's time
+  if _last_t ~= nil then
+    dt = t - _last_t
+    if dt < 0.0 then dt = 0.0 end
+  end
+  _last_t = t
+  local g = {}                   -- no external globals in this model
 
-M.tool = "simulink2lua 1.0.0"
-M.source = "tank.mdl"
-M.scope = ""
-M.n_inputs = 2
-M.n_outputs = 2
-M.n_blocks = 9
-M.n_stateful = 2
-M.default_dt = DEFAULT_DT
+  local in1 = rt.sig(setpoint)
+  local in2 = rt.sig(disturbance)
 
-function M.new(params)
-  params = params or {}
-  local self = setmetatable({}, Model)
-  self.dt = params.dt or DEFAULT_DT
-  self.t0 = params.t0 or 0.0
-  self:reset()
-  return self
-end
-
-function Model:reset()
-  self.t = self.t0
-  self.state = {}
-  init_state(self.state)
-  return self
-end
-
-function Model:step(u, t)
-  local s = self.state
-  local dt = self.dt
-  local v = {}
-  t = t or self.t
-  u = u or {}
-  local in1 = rt.sig(u[1])
-  local in2 = rt.sig(u[2])
-
+  v = {}   -- fresh signal table each call (no While regions)
   -- ---------------- output pass (topological order) ----------------
   -- [9] plant (TransferFcn)
   do
@@ -623,43 +591,6 @@ function Model:step(u, t)
     S.v = v[4][1]
   end
 
-  self.t = t + dt
-  return { v[9][1], v[7][1] }
+  return v[9][1], v[7][1]   -- 2 outputs
 end
 
--- ---------------- functional facade ----------------
-local _fn_model = nil   -- hidden shared instance
-local _fn_last_t = nil  -- previous t, for dt inference
-local _fn_last_u = nil  -- previous u, to infer t when omitted
-
-local function _fn_instance()
-  if _fn_model == nil then _fn_model = M.new({}) end
-  return _fn_model
-end
-
-function M.reset()
-  local m = _fn_instance()
-  m:reset()
-  _fn_last_t = nil
-  _fn_last_u = nil
-  return M
-end
-
-setmetatable(M, {
-  __call = function(_, u, t, g)
-    local m = _fn_instance()
-    if t == nil and u ~= nil then
-      -- no explicit t: advance one model step like the object API
-      t = m.t + m.dt
-    end
-    if t ~= nil and _fn_last_t ~= nil then
-      local h = t - _fn_last_t
-      if h > 0 then m.dt = h end
-    end
-    if t ~= nil then _fn_last_t = t end
-    if u ~= nil then _fn_last_u = u end
-    return m:step(u, t, g)
-  end,
-})
-
-return M

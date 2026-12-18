@@ -15,7 +15,6 @@ from .netlist import Driver, FlatBlock, FlatNetlist, flatten
 __all__ = ["LuaGenerator", "compile_model", "load_runtime", "VERSION"]
 
 VERSION = "1.0.0"
-DEFAULT_DT = 0.01
 
 _RUNTIME_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runtime.lua")
 
@@ -69,10 +68,9 @@ def _lua_ident(name: str, fallback: str) -> str:
 
 class LuaGenerator:
     def __init__(self, flat: FlatNetlist, env: Optional[Dict] = None,
-                 dt: float = DEFAULT_DT, source_label: str = ""):
+                 source_label: str = ""):
         self.flat = flat
         self.env = dict(env or {})
-        self.dt = float(dt)
         self.source_label = source_label or flat.source or "<memory>"
         self._by_id: Dict[int, FlatBlock] = {fb.id: fb for fb in flat.blocks}
         self.order: List[int] = []
@@ -603,213 +601,7 @@ class LuaGenerator:
         return (flat, ext, order, code, n_inputs, n_outputs, n_stateful,
                 n_blocks, n_guarded, n_while, has_while)
 
-    def generate(self) -> str:
-        (flat, ext, order, code, n_inputs, n_outputs, n_stateful,
-         n_blocks, n_guarded, n_while, has_while) = self._prepare()
-        out: List[str] = []
-        w = out.append
-
-        # ---- header --------------------------------------------------------
-        w("--[[")
-        w("  simulink2lua v%s -- generated Lua model (do not edit by hand)" % VERSION)
-        w("  source       : %s" % _comment(self.source_label))
-        w("  scope        : %s" % _comment(flat.scope_path or "<root model>"))
-        w("  blocks       : %d   stateful blocks: %d" % (n_blocks, n_stateful))
-        w("  inputs       : %d   outputs: %d" % (n_inputs, n_outputs))
-        if n_guarded:
-            w("  enabled      : %d blocks inside Enabled Subsystems" % n_guarded)
-            w("                 (outputs and states are held while Enable <= 0)")
-        if n_while:
-            w("  iterators    : %d While Iterator Subsystem(s)" % n_while)
-        if ext:
-            w("  globals      : %s   (external data stores)" % ", ".join(ext))
-        w("  default dt   : %s s  (forward Euler for continuous blocks)" % self.dt)
-        w("")
-        w("  Usage (functional - no new / reset / dt to set):")
-        w("    local f = require('this_file')        -- the module itself is callable")
-        w("    for k = 0, 300 do")
-        w("      local t = k * 0.01                 -- you drive time in Lua")
-        w("      local y = f({ u1, u2 }, t)         -- dt comes from successive t")
-        w("    end")
-        w("    -- state lives inside f and advances on each call;")
-        w("    -- call f.reset() to start over with the initial states.")
-        w("  Usage (object API - still available):")
-        w("    local M = require('this_file')")
-        w("    local mdl = M.new({ dt = 0.01 })      -- dt / t0 are optional")
-        if ext:
-            w("    local y = mdl:step({ u1, u2 }, t, { %s = 0.0 })" % ext[0])
-            w("              -- external global data stores are passed as the 3rd")
-            w("              -- argument (a table indexed by store name; optional,")
-            w("              -- defaults to M.new({ globals = {...} }) or zeros)")
-        w("    local y = mdl:step({ u1, u2 })        -- one sample; t advances by dt")
-        w("    local y2 = mdl:step({ u1 }, 0.5)      -- or pass t explicitly")
-        w("    mdl:reset()                           -- initial states, t = t0")
-        w("  Signals are Lua arrays of numbers (a scalar is a 1-element array).")
-        w("  Continuous blocks (Integrator, Transfer Fcn, State-Space, Derivative,")
-        w("  PID) use forward Euler with step dt; discrete blocks use exact")
-        w("  recursions.  The model is compiled for a single sample rate.")
-        w("]]")
-        w("")
-        w(_runtime_for(n_guarded, n_while).rstrip())
-        w("")
-        w("local Model = {}")
-        w("Model.__index = Model")
-        w("")
-        w("local DEFAULT_DT = %s" % B.lua_num(self.dt))
-        w("")
-        w("local function init_state(s)")
-        wrote_init = False
-        for st in flat.stores:
-            wrote_init = True
-            w("  -- data store %s" % _comment(st.name))
-            w("  s[%d] = { v = %s }" % (st.id, B.lua_arr(st.initial)))
-        for bid in order:
-            ctx = code[bid]
-            if not ctx.init_lines:
-                continue
-            wrote_init = True
-            w("  -- [%d] %s (%s)" % (bid, _comment(ctx.fb.path), _comment(ctx.block.block_type)))
-            for ln in ctx.init_lines:
-                w("  " + ln)
-        if not wrote_init:
-            w("  -- (model has no persistent state)")
-        w("end")
-        w("")
-        w("local M = {}")
-        w("")
-        w("M.tool = \"simulink2lua %s\"" % VERSION)
-        w("M.source = %s" % B.lua_str(self.source_label))
-        w("M.scope = %s" % B.lua_str(flat.scope_path))
-        w("M.n_inputs = %d" % n_inputs)
-        w("M.n_outputs = %d" % n_outputs)
-        w("M.n_blocks = %d" % n_blocks)
-        w("M.n_stateful = %d" % n_stateful)
-        w("M.default_dt = DEFAULT_DT")
-        if ext:
-            w("M.globals = { %s }" % ", ".join(B.lua_str(n) for n in ext))
-        w("")
-        w("function M.new(params)")
-        w("  params = params or {}")
-        w("  local self = setmetatable({}, Model)")
-        w("  self.dt = params.dt or DEFAULT_DT")
-        w("  self.t0 = params.t0 or 0.0")
-        if ext:
-            w("  self.g = params.globals or {}")
-        w("  self:reset()")
-        w("  return self")
-        w("end")
-        w("")
-        w("function Model:reset()")
-        w("  self.t = self.t0")
-        w("  self.state = {}")
-        w("  init_state(self.state)")
-        if n_guarded:
-            w("  self.held = {}")
-        if has_while:
-            w("  self.v = {}")
-        w("  return self")
-        w("end")
-        w("")
-        if ext:
-            w("function Model:step(u, t, g)")
-        else:
-            w("function Model:step(u, t)")
-        w("  local s = self.state")
-        w("  local dt = self.dt")
-        if has_while:
-            w("  local v = self.v")
-        else:
-            w("  local v = {}")
-        if n_guarded:
-            w("  local held = self.held")
-        w("  t = t or self.t")
-        w("  u = u or {}")
-        if ext:
-            w("  g = g or self.g")
-        for k in range(1, n_inputs + 1):
-            w("  local in%d = rt.sig(u[%d])" % (k, k))
-        w("")
-        w("  -- ---------------- output pass (topological order) ----------------")
-        if has_while:
-            for u in self.unit_order:
-                if u[0] == "b":
-                    self._emit_block_output(w, code[u[1]], "  ")
-                else:
-                    self._emit_while(w, code, u[1])
-        else:
-            for bid in order:
-                self._emit_block_output(w, code[bid], "  ")
-        w("")
-        w("  -- ---------------- state update pass ----------------")
-        wrote_update = False
-        if has_while:
-            for u in self.unit_order:
-                if u[0] != "b":
-                    continue  # state updates of While bodies happen inside the loop
-                ctx = code[u[1]]
-                if not ctx.update_lines:
-                    continue
-                wrote_update = True
-                self._emit_block_update(w, ctx, "  ")
-        else:
-            for bid in order:
-                ctx = code[bid]
-                if not ctx.update_lines:
-                    continue
-                wrote_update = True
-                self._emit_block_update(w, ctx, "  ")
-        if not wrote_update:
-            w("  -- (no state updates)")
-        w("")
-        w("  self.t = t + dt")
-        outs = [self.driver_expr(d) for d in flat.outputs]
-        w("  return { %s }" % ", ".join(outs))
-        w("end")
-        w("")
-        # Functional facade: make the module table itself callable so callers can
-        # just do `local f = require('m'); local y = f(u, t)` with no new/step/dt.
-        # A single hidden instance holds the state; t drives time, and dt is
-        # inferred from the gap between successive t values (default the first).
-        w("-- ---------------- functional facade ----------------")
-        w("local _fn_model = nil   -- hidden shared instance")
-        w("local _fn_last_t = nil  -- previous t, for dt inference")
-        w("local _fn_last_u = nil  -- previous u, to infer t when omitted")
-        w("")
-        w("local function _fn_instance()")
-        w("  if _fn_model == nil then _fn_model = M.new({}) end")
-        w("  return _fn_model")
-        w("end")
-        w("")
-        w("function M.reset()")
-        w("  local m = _fn_instance()")
-        w("  m:reset()")
-        w("  _fn_last_t = nil")
-        w("  _fn_last_u = nil")
-        w("  return M")
-        w("end")
-        w("")
-        w("setmetatable(M, {")
-        w("  __call = function(_, u, t, g)")
-        w("    local m = _fn_instance()")
-        w("    if t == nil and u ~= nil then")
-        w("      -- no explicit t: advance one model step like the object API")
-        w("      t = m.t + m.dt")
-        w("    end")
-        w("    if t ~= nil and _fn_last_t ~= nil then")
-        w("      local h = t - _fn_last_t")
-        w("      if h > 0 then m.dt = h end")
-        w("    end")
-        w("    if t ~= nil then _fn_last_t = t end")
-        w("    if u ~= nil then _fn_last_u = u end")
-        w("    return m:step(u, t, g)")
-        w("  end,")
-        w("})")
-        w("")
-        w("return M")
-        w("")
-        return "\n".join(out)
-
-    def generate_function(self, func_name: str = "") -> str:
+    def generate(self, func_name: str = "") -> str:
         """Generate a *flat function* style module.
 
         The compiled model becomes a single plain function
@@ -820,8 +612,8 @@ class LuaGenerator:
         inside the function as ``t - previous_t`` (0 on the first call).
         External globals are positional parameters, not a separate setter
         table.  Only persistent block state (states, holds, signals) lives in
-        module-level locals *outside* the function.  This is an alternative to
-        :meth:`generate`; block translation is shared.
+        module-level locals *outside* the function.  This is the only
+        output style; block translation lives in :meth:`_prepare`.
 
         ``func_name`` defaults to a sanitised version of the scope path.
         """
@@ -879,18 +671,14 @@ class LuaGenerator:
             w("  globals      : %s   (external data stores)" % ", ".join(ext))
         w("")
         w("  Usage:")
-        w("    local M = require('this_file')   -- M.fn is the function below")
+        w("    dofile('this_file')      -- defines the global function below")
         w("    local y = %s(%s)" % (name, ", ".join(param_names)))
-        w("    -- t: absolute time; dt is computed as t - previous t (0 on first call)")
+        w("    -- t: absolute time; dt = t - previous t (0 on first call)")
         if ext:
-            w("    -- trailing %d argument(s) are external globals, in this order: %s"
-              % (len(ext), ", ".join(ext)))
-        if n_outputs == 1:
-            w("    -- returns a scalar (or a vector when the output port is a vector)")
-        else:
-            w("    -- returns %d values, one per Outport" % n_outputs)
-        w("    M.reset()               -- optional: clear persistent states")
-        w("  Only block state lives in module-level locals outside the function.")
+            w("    -- trailing %d args are external globals: %s" % (len(ext), ", ".join(ext)))
+        w("    -- returns %d value(s), one per Outport" % n_outputs)
+        w("  Restart from initial state: re-run the file in a fresh Lua chunk.")
+        w("  State/holds/signals live in file-local variables before the function.")
         w("]]")
         w("")
         w(_runtime_for(n_guarded, n_while).rstrip())
@@ -921,32 +709,6 @@ class LuaGenerator:
             w("  -- (model has no persistent state)")
         w("end")
         w("init_state(s)")
-        w("")
-
-        # ---- metadata / control API ----------------------------------------
-        w("local M = {}")
-        w("")
-        w("M.tool = \"simulink2lua %s\"" % VERSION)
-        w("M.source = %s" % B.lua_str(self.source_label))
-        w("M.scope = %s" % B.lua_str(flat.scope_path))
-        w("M.func_name = %s" % B.lua_str(name))
-        w("M.n_inputs = %d" % n_inputs)
-        w("M.n_outputs = %d" % n_outputs)
-        w("M.n_blocks = %d" % n_blocks)
-        w("M.n_stateful = %d" % n_stateful)
-        w("M.param_names = { %s }" % ", ".join(B.lua_str(n) for n in param_names))
-        w("M.input_names = { %s }" % ", ".join(B.lua_str(n) for n in input_params))
-        if ext:
-            w("M.globals = { %s }" % ", ".join(B.lua_str(n) for n in ext))
-        w("")
-        w("function M.reset()")
-        w("  s = {}")
-        w("  held = {}")
-        w("  v = {}")
-        w("  _last_t = nil")
-        w("  init_state(s)")
-        w("  return M")
-        w("end")
         w("")
 
         # ---- the flat function ---------------------------------------------
@@ -1009,8 +771,7 @@ class LuaGenerator:
             w("  return %s   -- %d outputs" % (", ".join(outs), n_outputs))
         w("end")
         w("")
-        w("M.fn = %s" % name)
-        w("return M")
+
         w("")
         return "\n".join(out)
 
@@ -1020,19 +781,21 @@ class LuaGenerator:
 # ----------------------------------------------------------------------------
 
 def compile_model(model_path: str, subsystem: Optional[str] = None,
-                  env: Optional[Dict] = None, dt: float = DEFAULT_DT,
-                  source_label: Optional[str] = None,
-                  flat_function: bool = False, func_name: str = "") -> str:
-    """Load ``model_path``, select an optional subsystem and return Lua source.
+                  env: Optional[Dict] = None, source_label: Optional[str] = None,
+                  func_name: str = "") -> str:
+    """Compile ``model_path`` into a self-contained Lua function file.
 
-    With ``flat_function=True`` emit a plain callable function whose persistent
-    state lives in module-level locals; otherwise emit the new/step object API.
+    The returned chunk defines one global function
+    ``NAME(t, p1..pN, g1..gM)``; persistent state lives in file-local
+    variables ahead of the function. ``func_name`` defaults to scope name.
     """
     root = load_model(model_path)
     scope_system, scope_path = find_scope_system(root, subsystem)
     flat = flatten(root, scope_system, scope_path, source=model_path, env=env)
     label = source_label if source_label is not None else os.path.basename(model_path)
-    gen = LuaGenerator(flat, env=env, dt=dt, source_label=label)
-    if flat_function:
-        return gen.generate_function(func_name=func_name)
-    return gen.generate()
+    gen = LuaGenerator(flat, env=env, source_label=label)
+    return gen.generate(func_name=func_name)
+
+
+# Backwards-compatible alias for the only generator.
+LuaGenerator.generate_function = LuaGenerator.generate

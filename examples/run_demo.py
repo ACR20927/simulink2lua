@@ -1,10 +1,9 @@
-"""Compile examples/tank.mdl into Lua and simulate it.
+"""Compile examples/tank.mdl into a Lua function file and simulate it.
 
     python examples/run_demo.py
 
-The simulation runs inside Python through ``lupa`` (a Lua runtime for Python).
-If lupa is not installed the compiled module is still (re)generated and the
-script prints the path so you can run it with any Lua 5.1+ interpreter.
+The generated Lua chunk defines a global function ``tank(t, u1, u2)``;
+state lives in file-local variables and dt is inferred from successive t.
 """
 import os
 import sys
@@ -21,15 +20,13 @@ DT = 0.01
 
 
 def main():
-    # 1) compile the Simulink model (re)generating examples/tank.lua
-    lua_source = compile_model(MODEL, dt=DT)
+    lua_source = compile_model(MODEL, func_name="tank")
     with open(LUA_FILE, "w", encoding="utf-8", newline="\n") as fh:
         fh.write(lua_source)
     print("compiled %s -> %s (%d lines)" % (
         os.path.relpath(MODEL, ROOT), os.path.relpath(LUA_FILE, ROOT),
         lua_source.count("\n")))
 
-    # 2) simulate with the embedded Lua runtime
     try:
         from lupa import LuaRuntime
     except Exception:
@@ -37,8 +34,8 @@ def main():
         return
 
     lua = LuaRuntime()
-    module = lua.execute(lua_source)
-    mdl = module.new(lua.table(dt=DT))
+    lua.execute(lua_source)
+    fn = lua.globals()["tank"]
 
     print()
     print("  t (s)   setpoint   disturbance   level     control")
@@ -47,8 +44,8 @@ def main():
         t = round(k * DT, 10)
         setpoint = 1.0 if t >= 0.2 else 0.0
         disturbance = 0.3 if t >= 1.2 else 0.0
-        y = mdl.step(mdl, lua.table(setpoint, disturbance), t)
-        level, control = y[1][1], y[2][1]
+        y = fn(t, setpoint, disturbance)
+        level, control = y[0][1], y[1][1]
         if k % 25 == 0:
             print("  %5.2f   %8.2f   %11.2f   %7.4f   %7.4f" % (
                 t, setpoint, disturbance, level, control))

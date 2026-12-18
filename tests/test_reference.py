@@ -19,15 +19,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from simulink2lua import compile_model  # noqa: E402
+from _flat import HAVE_LUA, load, ports  # noqa: E402
 
 FIX = os.path.join(ROOT, "tests", "fixtures")
 DT = 0.01
-
-try:
-    from lupa import LuaRuntime
-    HAVE_LUA = True
-except Exception:  # pragma: no cover
-    HAVE_LUA = False
 
 
 def _read_csv(path):
@@ -40,19 +35,14 @@ def _read_csv(path):
 
 
 def _run_lua(lua_source, ref_rows, in_rows):
-    lua = LuaRuntime(unpack_returned_tuples=True)
-    module = lua.execute(lua_source)
-    mdl = module.new(lua.table(dt=DT))
+    # Seed the clock one step before the first reference sample so dt=DT on
+    # the first recorded call (Simulink ode1 uses a fixed DT from step one).
+    _, fn = load(lua_source, seed_t=ref_rows[0][0] - DT)
     outputs = []
     for k, row in enumerate(ref_rows):
         t = row[0]
         u = in_rows[k][1:] if in_rows else []
-        y = mdl.step(mdl, lua.table(*u), t)
-        ports = []
-        for i in range(1, len(y) + 1):
-            arr = y[i]
-            ports.append([float(arr[j]) for j in range(1, len(arr) + 1)])
-        outputs.append(ports)
+        outputs.append(ports(fn(t, *u)))
     return outputs
 
 
@@ -79,7 +69,7 @@ class TestSimulinkReference(unittest.TestCase):
         in_path = os.path.join(FIX, stem + "_in.csv")
         ref = _read_csv(ref_path)
         in_rows = _read_csv(in_path) if os.path.exists(in_path) else []
-        lua = compile_model(model_path, dt=DT)
+        lua = compile_model(model_path)
         got = _run_lua(lua, ref, in_rows)
         self.assertEqual(len(got), len(ref))
         worst = 0.0

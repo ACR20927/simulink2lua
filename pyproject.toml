@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "simulink2lua"
 version = "1.0.0"
-description = "Compile Simulink models and subsystems (.mdl / .slx) into self-contained Lua modules"
+description = "Compile Simulink models and subsystems (.mdl / .slx) into self-contained Lua functions"
 readme = "README.md"
 requires-python = ">=3.9"
 license = { text = "MIT" }
@@ -14,9 +14,6 @@ keywords = ["simulink", "lua", "compiler", "model-based-design", "code-generatio
 
 [project.scripts]
 simulink2lua = "simulink2lua.cli:main"
-
-[project.gui-scripts]
-simulink2lua-gui = "simulink2lua.gui:main"
 
 [tool.setuptools]
 packages = ["simulink2lua"]

@@ -17,11 +17,7 @@ from simulink2lua.mdl_parser import parse_mdl  # noqa: E402
 from simulink2lua.model import find_scope_system, load_model  # noqa: E402
 from simulink2lua.netlist import flatten  # noqa: E402
 
-try:
-    from lupa import LuaRuntime
-    HAVE_LUA = True
-except Exception:  # pragma: no cover
-    HAVE_LUA = False
+from _flat import HAVE_LUA, load, ports  # noqa: E402
 
 
 def mdl_text(name, blocks, lines):
@@ -65,18 +61,11 @@ def _run_lua(lua_source, steps):
 
     Returns a list of outputs; every output port is a list of floats.
     """
-    lua = LuaRuntime(unpack_returned_tuples=True)
-    module = lua.execute(lua_source)
-    mdl = module.new(lua.table(dt=0.01))
+    _, fn = load(lua_source)
     results = []
     for t, inputs in steps:
         args = [inputs[k] for k in sorted(inputs)]
-        y = mdl.step(mdl, lua.table(*args), t)
-        ports = []
-        for i in range(1, len(y) + 1):
-            arr = y[i]
-            ports.append([float(arr[j]) for j in range(1, len(arr) + 1)])
-        results.append(ports)
+        results.append(ports(fn(t, *args)))
     return results
 
 
@@ -371,8 +360,9 @@ class TestCodegen(unittest.TestCase):
         path = _load_text(LEGACY_MINI)
         try:
             lua = compile_model(path)
-            self.assertIn("function Model:step(u, t)", lua)
-            self.assertIn("return M", lua)
+            self.assertIn("function model(t, ", lua)
+            self.assertIn("local s = {}", lua)
+            self.assertNotIn("return M", lua)
             if HAVE_LUA:
                 res = _run_lua(lua, [(0.0, {1: 3.0}), (0.01, {1: 5.0}), (0.02, {1: 5.0})])
                 # y = 2*(u - u_prev), UnitDelay initial state 0.25
@@ -432,9 +422,9 @@ class TestCodegen(unittest.TestCase):
                             '      Name "Wrap"\n      Ports [1, 1]\n' + inner + '\n    }', 1)
         path = _load_text(text)
         try:
-            lua = compile_model(path, subsystem="Wrap")
-            self.assertIn("M.n_inputs = 1", lua)
-            self.assertIn("M.n_outputs = 1", lua)
+            lua = compile_model(path, subsystem="Wrap", func_name="Wrap")
+            self.assertIn("function Wrap(t, ", lua)
+            self.assertIn("inputs       : 1   outputs: 1", lua)
             if HAVE_LUA:
                 res = _run_lua(lua, [(0.0, {1: 4.0})])
                 self.assertAlmostEqual(res[0][0][0], 12.0)
@@ -608,7 +598,7 @@ class TestCodegen(unittest.TestCase):
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertTrue(os.path.exists(out))
             with open(out, encoding="utf-8") as fh:
-                self.assertIn("function Model:step", fh.read())
+                self.assertIn("function model(t, ", fh.read())
             r2 = subprocess.run([sys.executable, "-m", "simulink2lua", path, "--print-netlist"],
                                 cwd=root_dir, capture_output=True, text=True)
             self.assertEqual(r2.returncode, 0, r2.stderr)
