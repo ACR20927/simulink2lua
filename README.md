@@ -5,8 +5,27 @@
 这个也是我的期末课设。  
 
 ## 使用说明  
-如图，我寻思应该没啥要说明的。  
-  <img width="1041" height="804" alt="image" src="https://github.com/user-attachments/assets/76f93c53-fac7-4d42-8816-3814eff65cd7" />
+我有一个模型luatest，我要把模型里面的EV Algorithm 1子系统也就是控制算法模块变成一个lua函数，如图：
+<img width="1040" height="806" alt="image" src="https://github.com/user-attachments/assets/e6bbeb5a-9b5a-4626-905b-6e25a1a1512b" />
+生成了一个luatest.lua的文件。这个文件大致分为两部分，一部分用local储存模型中可能存在的状态量，比如积分模块在当前时刻的计数值等等；另一部分则是模型的执行逻辑，被封装成一个函数。这个函数的参数表包括所有原子系统的输入值和子系统中用到的所有的外部全局变量（因为单独把子系统拿出来后就无法以全局变量的形式读取到他们了，所以作为函数参数传递）以及时间计数t（单位s，用于计算步长）
+一个调用的范例如下：
+```
+dofile("luatest.lua")   --会把luatest.lua加载到内存中。执行dofile会重新刷写内存中的所有值包括上面提到的状态量     
+
+--定步长计时器
+local t = 0
+local dt=0.01 --10ms步长
+while 1 do
+    local deadline = os.clock() + dt       
+
+    local torque = EV_Algorithm_1(t,参数1,参数2,...,参数n)
+
+    t = t + 0.01
+    while os.clock() < deadline do end          -- 等满 10ms 再跑下一拍
+end
+
+
+```
 
 使用的时候大概率会有报错，比如报
 ```
@@ -15,50 +34,6 @@
 ```
 一般意味着你的Lookup_n-D查找表模块里面用了matlab工作空间里面的变量mot.trq，脚本显然是没法读到的，需要你把引用的变量替换成实际数值。  
 又比如报错告诉你碰到了一个unknown symbol那就是碰上脚本不认识的模块了，需要让ai把这个模块的翻译规则写到blocks.py里面。你可以告诉我，或者自己解决它。  
-
-
-### 编译出来的函数怎么用（函数式，推荐）
-
-编译后 `require` 一下就是个能直接调用的函数，**不用 new、不用设步长、不用 reset**，时间循环自己写：
-
-```lua
-local f = require('tank')          -- 生成文件去掉 .lua；同目录才找得到
-for k = 0, 300 do
-  local t = k * 0.01               -- 你自己控制时间，步长 = 相邻两次 t 之差
-  local y = f({setpoint, disturb}, t)
-  local level, control = y[1][1], y[2][1]   -- 输出是数组，标量取 [1]
-end
-f.reset()                          -- 想从头再跑就调它（可选）
-```
-状态（积分器/延迟/数据存储记住的上一次的值）藏在 `f` 内部自动递推，所以**每个时间步都要调一次**，别跳步。传入的 `t` 相邻两次的差就是本步 `dt`；第一次用编译默认值。有外部全局变量的模型签名是 `f(u, t, g)`，`g` 是「变量名→值」的表。
-
-旧的面向对象用法仍然可用：`local mdl = M.new({dt=0.01}); mdl:step(u, t); mdl:reset()`。两者状态独立、互不影响。可运行示例：`python examples/functional_demo.py`。
-
-### 平铺函数模式（--flat，要具名参数用这个）
-
-GUI 里「输出风格」默认就是**平铺函数**，函数名栏留空则取子系统名；想用旧的 `f(u,t,g)` 就在下拉框切到「模块」。命令行加 `--flat` 同理：
-
-```bash
-python -m simulink2lua model.slx -s "EV Algorithm 1" --flat --func-name EV_Algorithm_1 -o ev.lua
-```
-
-生成的是**一个普通函数**，签名固定为 `函数名(t, 输入1, ..., 输入N, 全局1, ..., 全局M)`：
-
-```lua
-local M = require('ev')            -- 返回模块表，同时全局函数名是 EV_Algorithm_1
--- 参数顺序：t, 然后按 Inport 顺序的 9 个输入，最后按字母序的外部全局变量
-local torque = EV_Algorithm_1(
-  t,                               -- 绝对时间，例如 k*0.01
-  accCmd, spdLF, spdRF, spdLR, spdRR, steerDeg, vehSpd, brkPrs, ay,
-  Efficiency, Power_limit, m       -- 外部全局变量全部走参数，不再 set_globals
-)
-M.reset()                          -- 可选：状态归零（下一次调用 dt 重新从 0 算）
-```
-
-- **不要设步长**：连续模块的 `dt` 由函数内部用 `t - 上一次的 t` 自己算；第一次调用 `dt = 0`。所以调用时必须按时间递增传 `t`。
-- **不要单独设全局变量**：`m`、`Efficiency` 这类外部全局变量就是函数末尾的位置参数，参数名/顺序见文件头注释或 `M.param_names`。
-- **状态量放在函数外面**：只有块状态 `s`、使能保持 `held`、信号表 `v` 留在模块级 local（Lua upvalue），每调用一次推进一拍。`M.reset()` 只清这些状态。
-- 函数名省略 `--func-name` 时取子系统名（非法字符换成 `_`）。单输出端口返回标量/向量本身，多输出端口返回多个值。
 
 
 ## 项目结构
