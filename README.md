@@ -34,6 +34,25 @@ f.reset()                          -- 想从头再跑就调它（可选）
 
 旧的面向对象用法仍然可用：`local mdl = M.new({dt=0.01}); mdl:step(u, t); mdl:reset()`。两者状态独立、互不影响。可运行示例：`python examples/functional_demo.py`。
 
+### 平铺函数模式（--flat，要具名参数 f(p1,...,pN) 用这个）
+
+加 `--flat` 时编译器直接产出一个**具名参数的普通函数**,而不是 `f(u,t)`：
+
+```bash
+python -m simulink2lua model.slx -s "EV Algorithm 1" --flat --func-name EV_Algorithm_1 -o ev.lua
+```
+
+```lua
+local M = require('ev')            -- 返回模块表，同时全局函数名是 EV_Algorithm_1
+M.set_globals{ m = 1500, Efficiency = 0.9, ... }   -- 外部全局变量，可选
+local torque = EV_Algorithm_1(accCmd, spdLF, spdRF, spdLR, spdRR,
+                              steerDeg, vehSpd, brkPrs, ay)  -- 参数名 = Inport 名
+M.reset()                          -- 状态/时间归零
+M.set_dt(0.01)                     -- 改连续模块的步长
+```
+
+**状态量放在函数外面**：生成文件用模块级 local（`s` 块状态、`held` 使能保持、`g` 外部全局、`v` 信号、`t` 时间、`dt` 步长）保存所有需要保留的量，函数本身每调用一次推进一拍。函数名省略 `--func-name` 时取子系统名（非法字符换成 `_`）。单输出端口返回标量/向量本身，多输出端口返回多个值。
+
 
 ## 项目结构
 

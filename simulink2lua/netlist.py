@@ -77,6 +77,9 @@ class FlatNetlist:
     while_regions: Dict[int, WhileRegion] = field(default_factory=dict)
     stores: List[DataStore] = field(default_factory=list)
     warnings: List[str] = None
+    #: Inport names in port order (1-based index -> name), used by the flat
+    #: function code-generation style to name positional parameters.
+    input_names: List[str] = field(default_factory=list)
 
     def __post_init__(self):
         if self.warnings is None:
@@ -547,8 +550,13 @@ def flatten(root: System, scope_system: Optional[System] = None, scope_path: str
     builder.collect(root_scope)
     outputs = [root_scope.out_driver(k) for k in range(n_out)]
     blocks = [builder.flat_blocks[i] for i in sorted(builder.flat_blocks)]
+    # Inport names ordered by their port number, so input_names[k] is the
+    # name of scope input k+1 (the "in", k driver).
+    names_by_port = {_port_number(b): b.name for b in inports}
+    input_names = [names_by_port.get(k, "u%d" % k) for k in range(1, n_in + 1)]
     return FlatNetlist(source=source, scope_path=scope_path, blocks=blocks,
                        n_inputs=n_in, outputs=outputs,
                        while_regions=dict(builder.while_regions),
                        stores=list(builder.stores),
-                       warnings=list(builder.warnings))
+                       warnings=list(builder.warnings),
+                       input_names=input_names)

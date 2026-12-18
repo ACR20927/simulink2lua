@@ -523,5 +523,63 @@ class TestFunctionalFacade(unittest.TestCase):
             self.assertAlmostEqual(float(a[1]), float(b[1]), places=10)
 
 
+class TestFlatFunction(unittest.TestCase):
+    """The --flat style: f(p1,...,pN) with state in module-level locals."""
+
+    def test_flat_function_shape_and_call(self):
+        # Inport " throttle " -> sanitised name, Gain 2, Outport.
+        mdl = _model("flat", [
+            _blk("Inport", "throttle", Port="1"),
+            _blk("Gain", "G", Gain="2"),
+            _blk("Outport", "cmd", Port="1"),
+        ], [_ln("throttle", 1, "G", 1), _ln("G", 1, "cmd", 1)])
+        src = _compile(mdl, flat_function=True, func_name="MyModel")
+        self.assertIn("function MyModel(", src)
+        self.assertIn("throttle", src)
+        self.assertIn("return v[", src)
+        self.assertIn("local s = {}", src)          # state outside the function
+        self.assertIn("M.fn = MyModel", src)
+        self.assertNotIn("function Model:step", src)
+        if HAVE_LUA:
+            import tempfile as _tf
+            lua = LuaRuntime()
+            fd, p = _tf.mkstemp(suffix=".lua", dir=os.getcwd())
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(src)
+            try:
+                lua.execute("package.path = '%s/?.lua;' .. package.path" % os.getcwd().replace("\\", "/"))
+                lua.execute("M = require('%s')" % os.path.basename(p)[:-4])
+                f = lua.globals()["MyModel"]
+                self.assertAlmostEqual(float(f(3)[1]), 6.0)
+            finally:
+                os.remove(p)
+
+    def test_flat_function_state_advances(self):
+        # UnitDelay: output is previous input; state must persist across calls.
+        mdl = _model("flatstate", [
+            _blk("Inport", "u", Port="1"),
+            _blk("UnitDelay", "D", InitialCondition='"0"'),
+            _blk("Outport", "y", Port="1"),
+        ], [_ln("u", 1, "D", 1), _ln("D", 1, "y", 1)])
+        src = _compile(mdl, flat_function=True, func_name="DelayFn")
+        if HAVE_LUA:
+            import tempfile as _tf
+            lua = LuaRuntime()
+            fd, p = _tf.mkstemp(suffix=".lua", dir=os.getcwd())
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(src)
+            try:
+                lua.execute("package.path = '%s/?.lua;' .. package.path" % os.getcwd().replace("\\", "/"))
+                lua.execute("M = require('%s')" % os.path.basename(p)[:-4])
+                f = lua.globals()["DelayFn"]
+                self.assertAlmostEqual(float(f(1)[1]), 0.0)   # initial
+                self.assertAlmostEqual(float(f(2)[1]), 1.0)   # prev input
+                self.assertAlmostEqual(float(f(3)[1]), 2.0)
+                lua.globals().M.reset()
+                self.assertAlmostEqual(float(f(9)[1]), 0.0)   # reset -> initial
+            finally:
+                os.remove(p)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

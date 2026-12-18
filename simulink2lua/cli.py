@@ -55,6 +55,12 @@ def build_parser() -> argparse.ArgumentParser:
                    help="default sample time embedded in the generated module (default: %(default)s)")
     p.add_argument("-D", "--define", action="append", metavar="NAME=VALUE", default=[],
                    help="define a MATLAB symbol used in block parameters (repeatable), e.g. -D Kp=2.5")
+    p.add_argument("--flat", action="store_true",
+                   help="generate a flat callable function f(p1,...,pN) (state kept "
+                        "in module-level locals) instead of the new/step object API")
+    p.add_argument("--func-name", default="", metavar="NAME",
+                   help="name of the generated flat function (default: scope name); "
+                        "implies --flat")
     p.add_argument("--print-netlist", action="store_true",
                    help="print the flattened block netlist and exit")
     p.add_argument("--check", action="store_true",
@@ -88,7 +94,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             return 0
 
         gen = LuaGenerator(flat, env=env, dt=args.dt, source_label=os.path.basename(args.model))
-        lua = gen.generate()
+        if args.flat or args.func_name:
+            lua = gen.generate_function(func_name=args.func_name)
+        else:
+            lua = gen.generate()
 
         n_blocks = gen.count_blocks()
         n_stateful = sum(1 for bid in gen.order if gen.contexts[bid].init_lines)
