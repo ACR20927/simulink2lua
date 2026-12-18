@@ -49,8 +49,9 @@ def run_request(model_path: str, subsystem: str = "", dt: float = 0.01,
                 style: str = "module", func_name: str = "") -> RequestResult:
     """执行一次请求；失败时抛出 ``SimulinkLuaError`` / ``ValueError``。
 
-    ``style`` 为 ``"flat"``（生成 ``function NAME(p1..pN)`` 平铺函数，
-    状态在函数外）或 ``"module"``（默认，旧的函数式/对象式模块）。
+    ``style`` 为 ``"flat"``（生成 ``function NAME(t, p1..pN, g1..gM)`` 平铺函数，
+    时间/全局变量都走参数，步长由函数按相邻 t 自行计算，状态在函数外）
+    或 ``"module"``（默认，旧的函数式/对象式模块）。
     ``func_name`` 只在 flat 样式下生效，缺省取子系统名。
     GUI 界面默认选择 flat。
     """

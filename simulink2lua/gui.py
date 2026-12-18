@@ -119,7 +119,7 @@ class App:
         row1.columnconfigure(1, weight=1)
         ttk.Label(row1, text="子系统（可选）").grid(row=0, column=0, sticky="w", **pad)
         ttk.Entry(row1, textvariable=self.var_subsys).grid(row=0, column=1, sticky="ew", **pad)
-        ttk.Label(row1, text="步长 dt").grid(row=0, column=2, sticky="w", **pad)
+        ttk.Label(row1, text="默认 dt（仅模块风格）").grid(row=0, column=2, sticky="w", **pad)
         ttk.Entry(row1, textvariable=self.var_dt, width=10).grid(row=0, column=3, sticky="w", **pad)
 
         ttk.Label(form, text="参数定义（可选）").grid(row=2, column=0, sticky="w", **pad)
@@ -132,8 +132,8 @@ class App:
         style_row = ttk.Frame(form)
         style_row.grid(row=3, column=1, columnspan=2, sticky="ew")
         self.combo_style = ttk.Combobox(
-            style_row, textvariable=self.var_style, state="readonly", width=24,
-            values=["平铺函数 (func p1..pN)", "模块 (f(u,t,g) / M.new)"])
+            style_row, textvariable=self.var_style, state="readonly", width=32,
+            values=["平铺函数 (func t,p1..pN,g1..gM)", "模块 (f(u,t,g) / M.new)"])
         self.combo_style.current(0)
         self.combo_style.pack(side="left", **pad)
         ttk.Label(style_row, text="函数名", foreground="#7a8088").pack(side="left", padx=(10, 2))

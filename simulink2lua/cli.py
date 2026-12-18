@@ -52,12 +52,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-s", "--subsystem", default=None,
                    help="compile only this subsystem (path like 'Plant/Controller' or a unique block name)")
     p.add_argument("--dt", type=float, default=DEFAULT_DT,
-                   help="default sample time embedded in the generated module (default: %(default)s)")
+                   help="default sample time for the module style; flat style derives dt "
+                        "from consecutive t arguments (default: %(default)s)")
     p.add_argument("-D", "--define", action="append", metavar="NAME=VALUE", default=[],
                    help="define a MATLAB symbol used in block parameters (repeatable), e.g. -D Kp=2.5")
     p.add_argument("--flat", action="store_true",
-                   help="generate a flat callable function f(p1,...,pN) (state kept "
-                        "in module-level locals) instead of the new/step object API")
+                   help="generate f(t, p1..pN, g1..gM): time and global variables are "
+                        "parameters, dt is computed inside, state stays in module locals")
     p.add_argument("--func-name", default="", metavar="NAME",
                    help="name of the generated flat function (default: scope name); "
                         "implies --flat")

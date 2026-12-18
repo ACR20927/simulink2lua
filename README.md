@@ -34,26 +34,31 @@ f.reset()                          -- 想从头再跑就调它（可选）
 
 旧的面向对象用法仍然可用：`local mdl = M.new({dt=0.01}); mdl:step(u, t); mdl:reset()`。两者状态独立、互不影响。可运行示例：`python examples/functional_demo.py`。
 
-### 平铺函数模式（--flat，要具名参数 f(p1,...,pN) 用这个）
+### 平铺函数模式（--flat，要具名参数用这个）
 
 GUI 里「输出风格」默认就是**平铺函数**，函数名栏留空则取子系统名；想用旧的 `f(u,t,g)` 就在下拉框切到「模块」。命令行加 `--flat` 同理：
-
-加 `--flat` 时编译器直接产出一个**具名参数的普通函数**,而不是 `f(u,t)`：
 
 ```bash
 python -m simulink2lua model.slx -s "EV Algorithm 1" --flat --func-name EV_Algorithm_1 -o ev.lua
 ```
 
+生成的是**一个普通函数**，签名固定为 `函数名(t, 输入1, ..., 输入N, 全局1, ..., 全局M)`：
+
 ```lua
 local M = require('ev')            -- 返回模块表，同时全局函数名是 EV_Algorithm_1
-M.set_globals{ m = 1500, Efficiency = 0.9, ... }   -- 外部全局变量，可选
-local torque = EV_Algorithm_1(accCmd, spdLF, spdRF, spdLR, spdRR,
-                              steerDeg, vehSpd, brkPrs, ay)  -- 参数名 = Inport 名
-M.reset()                          -- 状态/时间归零
-M.set_dt(0.01)                     -- 改连续模块的步长
+-- 参数顺序：t, 然后按 Inport 顺序的 9 个输入，最后按字母序的外部全局变量
+local torque = EV_Algorithm_1(
+  t,                               -- 绝对时间，例如 k*0.01
+  accCmd, spdLF, spdRF, spdLR, spdRR, steerDeg, vehSpd, brkPrs, ay,
+  Efficiency, Power_limit, m       -- 外部全局变量全部走参数，不再 set_globals
+)
+M.reset()                          -- 可选：状态归零（下一次调用 dt 重新从 0 算）
 ```
 
-**状态量放在函数外面**：生成文件用模块级 local（`s` 块状态、`held` 使能保持、`g` 外部全局、`v` 信号、`t` 时间、`dt` 步长）保存所有需要保留的量，函数本身每调用一次推进一拍。函数名省略 `--func-name` 时取子系统名（非法字符换成 `_`）。单输出端口返回标量/向量本身，多输出端口返回多个值。
+- **不要设步长**：连续模块的 `dt` 由函数内部用 `t - 上一次的 t` 自己算；第一次调用 `dt = 0`。所以调用时必须按时间递增传 `t`。
+- **不要单独设全局变量**：`m`、`Efficiency` 这类外部全局变量就是函数末尾的位置参数，参数名/顺序见文件头注释或 `M.param_names`。
+- **状态量放在函数外面**：只有块状态 `s`、使能保持 `held`、信号表 `v` 留在模块级 local（Lua upvalue），每调用一次推进一拍。`M.reset()` 只清这些状态。
+- 函数名省略 `--func-name` 时取子系统名（非法字符换成 `_`）。单输出端口返回标量/向量本身，多输出端口返回多个值。
 
 
 ## 项目结构

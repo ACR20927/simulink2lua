@@ -814,13 +814,14 @@ class LuaGenerator:
 
         The compiled model becomes a single plain function
 
-            function NAME(p1, p2, ..., pN) ... return y1, y2, ... end
+            function NAME(t, p1, ..., pN, g1, ..., gM) ... return y end
 
-        with positional parameters named after the Simulink Inports.  All
-        persistent state (block states, holds, data stores, time and step) is
-        kept in module-level locals *outside* the function (Lua upvalues), so
-        the function itself is stateless-looking but advances on every call.
-        This is an alternative to :meth:`generate`; block translation is shared.
+        ``t`` is the absolute time supplied by the caller; ``dt`` is derived
+        inside the function as ``t - previous_t`` (0 on the first call).
+        External globals are positional parameters, not a separate setter
+        table.  Only persistent block state (states, holds, signals) lives in
+        module-level locals *outside* the function.  This is an alternative to
+        :meth:`generate`; block translation is shared.
 
         ``func_name`` defaults to a sanitised version of the scope path.
         """
@@ -829,9 +830,10 @@ class LuaGenerator:
 
         name = _lua_ident(func_name or flat.scope_path or "model", "model")
 
-        # Positional parameter names from the Inport blocks; guarantee uniqueness.
-        param_names: List[str] = []
-        used = set()
+        # Positional parameters: absolute time, Inports, external globals.
+        param_names: List[str] = ["t"]   # t is always the first parameter
+        used = {"t", "dt", "s", "held", "v", "g", "_last_t"}
+        used.update("in%d" % (k + 1) for k in range(n_inputs))
         raw_names = list(flat.input_names or [])
         for k in range(n_inputs):
             raw = raw_names[k] if k < len(raw_names) else ("u%d" % (k + 1))
@@ -842,6 +844,20 @@ class LuaGenerator:
                 pname = "%s_%d" % (base, n)
                 n += 1
             used.add(pname)
+            param_names.append(pname)
+        input_params = list(param_names[1:])
+
+        # External globals become trailing parameters, never a setter table.
+        global_params: List[tuple] = []  # (global name, Lua parameter name)
+        for gname in ext:
+            pname = _lua_ident(gname, "g")
+            base = pname
+            n = 2
+            while pname in used:
+                pname = "%s_%d" % (base, n)
+                n += 1
+            used.add(pname)
+            global_params.append((gname, pname))
             param_names.append(pname)
 
         out: List[str] = []
@@ -863,29 +879,27 @@ class LuaGenerator:
             w("  globals      : %s   (external data stores)" % ", ".join(ext))
         w("")
         w("  Usage:")
-        w("    local M = require('this_file')")
-        w("    M.set_globals{ %s = 0.0, ... }   -- external data stores, optional"
-          % (ext[0] if ext else "name"))
-        w("    local y = %s(%s)" % (name, ", ".join("p%d" % (k + 1) for k in range(n_inputs))))
+        w("    local M = require('this_file')   -- M.fn is the function below")
+        w("    local y = %s(%s)" % (name, ", ".join(param_names)))
+        w("    -- t: absolute time; dt is computed as t - previous t (0 on first call)")
+        if ext:
+            w("    -- trailing %d argument(s) are external globals, in this order: %s"
+              % (len(ext), ", ".join(ext)))
         if n_outputs == 1:
             w("    -- returns a scalar (or a vector when the output port is a vector)")
         else:
             w("    -- returns %d values, one per Outport" % n_outputs)
-        w("    M.reset()               -- initial states / time back to zero")
-        w("    M.set_dt(0.01)          -- change step used by continuous blocks")
-        w("  Persistent state lives in module-level locals outside the function.")
+        w("    M.reset()               -- optional: clear persistent states")
+        w("  Only block state lives in module-level locals outside the function.")
         w("]]")
         w("")
         w(_runtime_for(n_guarded, n_while).rstrip())
         w("")
 
         # ---- module-level state (upvalues of the flat function) ------------
-        w("local DEFAULT_DT = %s" % B.lua_num(self.dt))
-        w("local dt = DEFAULT_DT   -- step (forward Euler); change via M.set_dt")
-        w("local t = 0.0           -- current time")
+        w("local _last_t = nil    -- previous call time; dt comes from the caller's t")
         w("local s = {}            -- block states")
         w("local held = {}         -- held values of disabled blocks")
-        w("local g = {}            -- external data stores")
         w("local v = {}            -- signal values (persist for While regions)")
         w("")
         w("local function init_state(st)")
@@ -920,37 +934,39 @@ class LuaGenerator:
         w("M.n_outputs = %d" % n_outputs)
         w("M.n_blocks = %d" % n_blocks)
         w("M.n_stateful = %d" % n_stateful)
-        w("M.default_dt = DEFAULT_DT")
-        w("M.input_names = { %s }" % ", ".join(B.lua_str(n) for n in param_names))
+        w("M.param_names = { %s }" % ", ".join(B.lua_str(n) for n in param_names))
+        w("M.input_names = { %s }" % ", ".join(B.lua_str(n) for n in input_params))
         if ext:
             w("M.globals = { %s }" % ", ".join(B.lua_str(n) for n in ext))
-        w("M.g = g   -- external global data stores; write before calling, e.g. M.g.m = 1500")
         w("")
-        w("function M.set_dt(h) dt = h end")
-        w("function M.set_t(value) t = value end")
-        w("function M.set_global(key, value) g[key] = value end")
-        w("function M.get_global(key) return g[key] end")
-        w("function M.set_globals(tbl)")
-        w("  for k, value in pairs(tbl) do g[k] = value end")
-        w("end")
         w("function M.reset()")
         w("  s = {}")
         w("  held = {}")
         w("  v = {}")
-        w("  t = 0.0")
+        w("  _last_t = nil")
         w("  init_state(s)")
         w("  return M")
         w("end")
         w("")
 
         # ---- the flat function ---------------------------------------------
-        if n_inputs:
-            w("function %s(%s)" % (name, ", ".join(param_names)))
+        w("function %s(%s)" % (name, ", ".join(param_names)))
+        w("  if t == nil then t = 0.0 end")
+        w("  local dt = 0.0                 -- step derived from the caller's time")
+        w("  if _last_t ~= nil then")
+        w("    dt = t - _last_t")
+        w("    if dt < 0.0 then dt = 0.0 end")
+        w("  end")
+        w("  _last_t = t")
+        if global_params:
+            w("  local g = { %s }"
+              % ", ".join("[%s] = %s" % (B.lua_str(k), p) for k, p in global_params))
         else:
-            w("function %s()" % name)
-        for k, pname in enumerate(param_names):
+            w("  local g = {}                   -- no external globals in this model")
+        w("")
+        for k, pname in enumerate(input_params):
             w("  local in%d = rt.sig(%s)" % (k + 1, pname))
-        if n_inputs:
+        if input_params:
             w("")
         if not has_while:
             w("  v = {}   -- fresh signal table each call (no While regions)")
@@ -986,7 +1002,6 @@ class LuaGenerator:
         if not wrote_update:
             w("  -- (no state updates)")
         w("")
-        w("  t = t + dt")
         outs = [self.driver_expr(d) for d in flat.outputs]
         if n_outputs == 1:
             w("  return %s" % outs[0])

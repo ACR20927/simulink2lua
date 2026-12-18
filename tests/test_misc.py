@@ -524,7 +524,7 @@ class TestFunctionalFacade(unittest.TestCase):
 
 
 class TestFlatFunction(unittest.TestCase):
-    """The --flat style: f(p1,...,pN) with state in module-level locals."""
+    """The --flat style: f(t, p1..pN, g1..gM) with state in module-level locals."""
 
     def test_flat_function_shape_and_call(self):
         # Inport " throttle " -> sanitised name, Gain 2, Outport.
@@ -534,23 +534,26 @@ class TestFlatFunction(unittest.TestCase):
             _blk("Outport", "cmd", Port="1"),
         ], [_ln("throttle", 1, "G", 1), _ln("G", 1, "cmd", 1)])
         src = _compile(mdl, flat_function=True, func_name="MyModel")
-        self.assertIn("function MyModel(", src)
-        self.assertIn("throttle", src)
+        self.assertIn("function MyModel(t, throttle)", src)
         self.assertIn("return v[", src)
         self.assertIn("local s = {}", src)          # state outside the function
         self.assertIn("M.fn = MyModel", src)
+        self.assertIn('M.param_names = { "t", "throttle" }', src)
+        self.assertIn("dt = t - _last_t", src)
         self.assertNotIn("function Model:step", src)
+        self.assertNotIn("M.set_dt", src)
+        self.assertNotIn("M.set_globals", src)
         if HAVE_LUA:
             import tempfile as _tf
             lua = LuaRuntime()
-            fd, p = _tf.mkstemp(suffix=".lua", dir=os.getcwd())
+            fd, p = tempfile.mkstemp(suffix=".lua", dir=os.getcwd())
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(src)
             try:
                 lua.execute("package.path = '%s/?.lua;' .. package.path" % os.getcwd().replace("\\", "/"))
                 lua.execute("M = require('%s')" % os.path.basename(p)[:-4])
                 f = lua.globals()["MyModel"]
-                self.assertAlmostEqual(float(f(3)[1]), 6.0)
+                self.assertAlmostEqual(float(f(0.0, 3)[1]), 6.0)
             finally:
                 os.remove(p)
 
@@ -565,20 +568,79 @@ class TestFlatFunction(unittest.TestCase):
         if HAVE_LUA:
             import tempfile as _tf
             lua = LuaRuntime()
-            fd, p = _tf.mkstemp(suffix=".lua", dir=os.getcwd())
+            fd, p = tempfile.mkstemp(suffix=".lua", dir=os.getcwd())
             with os.fdopen(fd, "w", encoding="utf-8") as fh:
                 fh.write(src)
             try:
                 lua.execute("package.path = '%s/?.lua;' .. package.path" % os.getcwd().replace("\\", "/"))
                 lua.execute("M = require('%s')" % os.path.basename(p)[:-4])
                 f = lua.globals()["DelayFn"]
-                self.assertAlmostEqual(float(f(1)[1]), 0.0)   # initial
-                self.assertAlmostEqual(float(f(2)[1]), 1.0)   # prev input
-                self.assertAlmostEqual(float(f(3)[1]), 2.0)
+                self.assertAlmostEqual(float(f(0.0, 1)[1]), 0.0)    # initial
+                self.assertAlmostEqual(float(f(0.01, 2)[1]), 1.0)   # prev input
+                self.assertAlmostEqual(float(f(0.02, 3)[1]), 2.0)
                 lua.globals().M.reset()
-                self.assertAlmostEqual(float(f(9)[1]), 0.0)   # reset -> initial
+                self.assertAlmostEqual(float(f(0.0, 9)[1]), 0.0)    # reset -> initial
             finally:
                 os.remove(p)
+
+    @unittest.skipUnless(HAVE_LUA, "lupa not installed")
+    def test_flat_function_globals_are_parameters(self):
+        blocks = [
+            _blk("DataStoreRead", "RG", DataStoreName='"G"'),
+            _blk("Gain", "K", Gain='"2"', Ports="[1, 1]"),
+            _blk("Outport", "Y", Port='"1"'),
+            _blk("Constant", "C", Value='"3"'),
+            _blk("DataStoreWrite", "WH", DataStoreName='"H"'),
+        ]
+        lines = [_ln("RG", 1, "K", 1), _ln("K", 1, "Y", 1), _ln("C", 1, "WH", 1)]
+        src = _compile(_model("gmodel", blocks, lines),
+                       flat_function=True, func_name="GlobalFn")
+        self.assertIn("function GlobalFn(t, G, H)", src)
+        self.assertNotIn("M.set_global", src)
+        self.assertNotIn("M.set_globals", src)
+        self.assertNotIn("M.g =", src)
+
+        lua = LuaRuntime()
+        fd, p = tempfile.mkstemp(suffix=".lua", dir=os.getcwd())
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(src)
+        try:
+            lua.execute("package.path = '%s/?.lua;' .. package.path"
+                        % os.getcwd().replace("\\", "/"))
+            lua.execute("M = require('%s')" % os.path.basename(p)[:-4])
+            f = lua.globals()["GlobalFn"]
+            self.assertAlmostEqual(float(f(0.0, 5.0, 0.0)[1]), 10.0)
+            self.assertAlmostEqual(float(f(0.01, 7.0, 0.0)[1]), 14.0)
+        finally:
+            os.remove(p)
+
+    @unittest.skipUnless(HAVE_LUA, "lupa not installed")
+    def test_flat_function_dt_comes_from_time_parameter(self):
+        blocks = [
+            _blk("Constant", "C", Value='"1"'),
+            _blk("Integrator", "I"),
+            _blk("Outport", "Y", Port='"1"'),
+        ]
+        lines = [_ln("C", 1, "I", 1), _ln("I", 1, "Y", 1)]
+        src = _compile(_model("flatdt", blocks, lines),
+                       flat_function=True, func_name="DtFn")
+        self.assertIn("function DtFn(t)", src)
+
+        lua = LuaRuntime()
+        fd, p = tempfile.mkstemp(suffix=".lua", dir=os.getcwd())
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(src)
+        try:
+            lua.execute("package.path = '%s/?.lua;' .. package.path"
+                        % os.getcwd().replace("\\", "/"))
+            lua.execute("M = require('%s')" % os.path.basename(p)[:-4])
+            f = lua.globals()["DtFn"]
+            # first call has dt=0; afterwards dt = t - previous t
+            self.assertAlmostEqual(float(f(0.0)[1]), 0.0)
+            self.assertAlmostEqual(float(f(0.5)[1]), 0.0)
+            self.assertAlmostEqual(float(f(1.0)[1]), 0.5)
+        finally:
+            os.remove(p)
 
 
 if __name__ == "__main__":
