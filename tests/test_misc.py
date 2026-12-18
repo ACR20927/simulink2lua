@@ -420,6 +420,23 @@ class TestExternalGlobals(unittest.TestCase):
         self.assertAlmostEqual(float(y[1][1]), 4.0)
         self.assertAlmostEqual(float(g["G"][1]), 4.0)
 
+    @unittest.skipUnless(HAVE_LUA, "lupa not installed")
+    def test_unconnected_demux_broadcasts_scalar(self):
+        # An unconnected Demux input compiles to rt.ZERO (1 element); a 4-port
+        # demux must broadcast it instead of crashing on the even-split check.
+        # Exercise the inlined runtime directly (it is emitted into every file).
+        lua_src = self._tank_source() if hasattr(self, "_tank_source") else _compile(
+            _model("m", [], []))
+        lua = LuaRuntime(unpack_returned_tuples=True)
+        # rt is a file-local; expose it by appending a tiny probe to the source
+        probe = lua_src.replace("return M\n", "M.__rt = rt\nreturn M\n")
+        m = lua.execute(probe)
+        rt = m["__rt"]
+        d = rt.demux(rt.ZERO, 4)                   # was: 1 elem cannot split into 4
+        self.assertEqual([float(t[1]) for t in d], [0.0] * 4)
+        s = rt.split(rt.sig(5.0), lua.table(1, 1))  # scalar broadcast via split
+        self.assertEqual([float(t[1]) for t in s], [5.0, 5.0])
+
 
 class TestFunctionalFacade(unittest.TestCase):
     """The compiled module is callable directly: f(u, t) with hidden state."""

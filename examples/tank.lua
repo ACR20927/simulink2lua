@@ -264,6 +264,7 @@ end
 
 function rt.split(u, widths)
   u = rt.sig(u)
+  if #u == 1 then u = rt.fill(#widths, u[1]) end  -- broadcast scalar to all ports
   local res = {}
   local pos = 1
   local total = 0
@@ -289,7 +290,12 @@ function rt.split(u, widths)
 end
 
 function rt.demux(u, n)
-  local len = #rt.sig(u)
+  u = rt.sig(u)
+  local len = #u
+  -- An unconnected Demux input is compiled as the scalar rt.ZERO.  Like all
+  -- other rt helpers, broadcast a 1-element signal to every output port
+  -- instead of failing the even-split check.
+  if len == 1 and n > 1 then u = rt.fill(n, u[1]); len = n end
   local w = floor(len / n)
   if w * n ~= len then
     error(string.format("simulink2lua: %d signal elements cannot be split evenly into %d ports", len, n))
