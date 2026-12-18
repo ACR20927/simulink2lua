@@ -47,6 +47,8 @@ class App:
         self.var_dt = tk.StringVar(value="0.01")
         self.var_defines = tk.StringVar()
         self.var_output = tk.StringVar()
+        self.var_style = tk.StringVar(value="flat")   # flat = 平铺函数，module = 旧模块风格
+        self.var_funcname = tk.StringVar()            # 平铺函数名，空则取子系统名
 
         self._build_widgets()
         root.bind("<Control-Return>", lambda _e: self._run("compile"))
@@ -126,11 +128,24 @@ class App:
         ttk.Label(form, text="Kp=2.5, Ki=0.1", foreground="#7a8088").grid(
             row=2, column=2, sticky="w", **pad)
 
-        ttk.Label(form, text="输出文件").grid(row=3, column=0, sticky="w", **pad)
+        ttk.Label(form, text="输出风格").grid(row=3, column=0, sticky="w", **pad)
+        style_row = ttk.Frame(form)
+        style_row.grid(row=3, column=1, columnspan=2, sticky="ew")
+        self.combo_style = ttk.Combobox(
+            style_row, textvariable=self.var_style, state="readonly", width=24,
+            values=["平铺函数 (func p1..pN)", "模块 (f(u,t,g) / M.new)"])
+        self.combo_style.current(0)
+        self.combo_style.pack(side="left", **pad)
+        ttk.Label(style_row, text="函数名", foreground="#7a8088").pack(side="left", padx=(10, 2))
+        self.entry_funcname = ttk.Entry(style_row, textvariable=self.var_funcname, width=22)
+        self.entry_funcname.pack(side="left", padx=(2, 4))
+        ttk.Label(style_row, text="留空取子系统名", foreground="#7a8088").pack(side="left")
+
+        ttk.Label(form, text="输出文件").grid(row=4, column=0, sticky="w", **pad)
         self.entry_output = ttk.Entry(form, textvariable=self.var_output)
-        self.entry_output.grid(row=3, column=1, sticky="ew", **pad)
+        self.entry_output.grid(row=4, column=1, sticky="ew", **pad)
         ttk.Button(form, text="另存为…", width=9, command=self._browse_output).grid(
-            row=3, column=2, sticky="e", **pad)
+            row=4, column=2, sticky="e", **pad)
 
         # ---- 操作按钮 ----
         actions = ttk.Frame(outer)
@@ -232,12 +247,14 @@ class App:
             messagebox.showerror("参数错误", "步长 dt 必须是数字，当前为 %r" % dt_text,
                                  parent=self.root)
             return
+        style = "flat" if self.var_style.get().startswith("平铺") else "module"
         self.root.configure(cursor="watch")
         self.root.update_idletasks()
         try:
             result = run_request(self.var_model.get(), subsystem=self.var_subsys.get(),
                                  dt=dt, defines=self.var_defines.get(),
-                                 output=self.var_output.get(), mode=mode)
+                                 output=self.var_output.get(), mode=mode,
+                                 style=style, func_name=self.var_funcname.get())
         except (SimulinkLuaError, ValueError, OSError) as exc:
             self.root.configure(cursor="")
             text = str(exc)

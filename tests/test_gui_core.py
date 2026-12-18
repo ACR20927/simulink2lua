@@ -63,6 +63,25 @@ class TestRunRequest(unittest.TestCase):
         self.assertEqual(res.output_path, os.path.join(self.tmp, "tank.lua"))
         self.assertTrue(os.path.isfile(os.path.join(self.tmp, "tank.lua")))
 
+    def test_flat_style_generates_plain_function(self):
+        out = os.path.join(self.tmp, "flat.lua")
+        res = run_request(TANK, output=out, style="flat", func_name="MyModel")
+        self.assertIn("style        : flat function", res.lua)
+        self.assertIn("function MyModel(", res.lua)
+        self.assertIn("M.fn = MyModel", res.lua)
+        self.assertNotIn("function Model:step", res.lua)
+        self.assertIn("平铺函数", res.summary)
+        self.assertIn("function MyModel(", open(out, encoding="utf-8").read())
+
+    def test_flat_style_default_name(self):
+        res = run_request(TANK, output="", mode="check", style="flat")
+        self.assertRegex(res.lua, r"function \w+\(")  # 有具名平铺函数
+        self.assertNotIn("function Model:step", res.lua)
+
+    def test_unknown_style_raises(self):
+        with self.assertRaises(ValueError):
+            run_request(TANK, output="", mode="check", style="bogus")
+
     def test_check_does_not_write_file(self):
         out = os.path.join(self.tmp, "should_not_exist.lua")
         res = run_request(TANK, output=out, mode="check")

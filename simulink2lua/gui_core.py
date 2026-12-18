@@ -45,10 +45,19 @@ def _scope_tag(scope_path: str) -> str:
 
 
 def run_request(model_path: str, subsystem: str = "", dt: float = 0.01,
-                defines: str = "", output: str = "", mode: str = "compile") -> RequestResult:
-    """执行一次请求；失败时抛出 ``SimulinkLuaError`` / ``ValueError``。"""
+                defines: str = "", output: str = "", mode: str = "compile",
+                style: str = "module", func_name: str = "") -> RequestResult:
+    """执行一次请求；失败时抛出 ``SimulinkLuaError`` / ``ValueError``。
+
+    ``style`` 为 ``"flat"``（生成 ``function NAME(p1..pN)`` 平铺函数，
+    状态在函数外）或 ``"module"``（默认，旧的函数式/对象式模块）。
+    ``func_name`` 只在 flat 样式下生效，缺省取子系统名。
+    GUI 界面默认选择 flat。
+    """
     if mode not in ("compile", "check", "netlist"):
         raise ValueError("未知的操作类型：%r" % (mode,))
+    if style not in ("flat", "module"):
+        raise ValueError("未知的输出样式：%r" % (style,))
 
     model_path = (model_path or "").strip()
     if not model_path:
@@ -73,11 +82,16 @@ def run_request(model_path: str, subsystem: str = "", dt: float = 0.01,
         return RequestResult(mode=mode, netlist=flat.describe(), summary=summary, warnings=warnings)
 
     gen = LuaGenerator(flat, env=env, dt=dt, source_label=os.path.basename(model_path))
-    lua = gen.generate()
+    if style == "flat":
+        lua = gen.generate_function(func_name=func_name)
+        style_tag = "平铺函数"
+    else:
+        lua = gen.generate()
+        style_tag = "模块"
     n_blocks = gen.count_blocks()
     n_stateful = sum(1 for bid in gen.order if gen.contexts[bid].init_lines)
-    detail = "%d 个模块，%d 个有状态，%d 入 %d 出，%d 行" % (
-        n_blocks, n_stateful, flat.n_inputs, len(flat.outputs), lua.count("\n"))
+    detail = "%s：%d 个模块，%d 个有状态，%d 入 %d 出，%d 行" % (
+        style_tag, n_blocks, n_stateful, flat.n_inputs, len(flat.outputs), lua.count("\n"))
 
     out_path = None
     if mode == "compile":
