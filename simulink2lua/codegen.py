@@ -14,7 +14,7 @@ from .netlist import Driver, FlatBlock, FlatNetlist, flatten
 
 __all__ = ["LuaGenerator", "compile_model", "load_runtime", "VERSION"]
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 _RUNTIME_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "runtime.lua")
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "simulink2lua"
-version = "1.0.0"
+version = "1.1.0"
 description = "Compile Simulink models and subsystems (.mdl / .slx) into a self-contained Lua function"
 readme = "README.md"
 requires-python = ">=3.9"
